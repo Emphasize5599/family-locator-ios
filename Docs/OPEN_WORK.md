@@ -15,7 +15,7 @@ Things decided or requested but not built yet. Add to this list rather than scat
 
 ## Store and release
 
-- **Google Play phone screenshots:** 4–8 at 9:16, at least 1080 px per side.
+- **Google Play phone screenshots:** made (Android repo, `fastlane/metadata/android/en-US/images/phoneScreenshots/`, from `tools/play-gallery.swift`); upload them in Play Console. Panel 3 is split from panel 4 for now and will be recombined once new features fill a panel.
 - **Icon Composer:** rebuild the app icon as a layered Liquid Glass icon (Default, Dark, Mono).
 - **TestFlight:** upload 1.1.73 (iPad and iPhone Duo support) when ready.
 - **Hardware checks:** iPad and iPhone Duo layouts have only been tested on simulators.
