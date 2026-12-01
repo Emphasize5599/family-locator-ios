@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <clipPath id="map">
+      <path d="M96 592 L258 553 L512 634 L754 543 L930 596 L956 786 L754 752 L512 843 L258 763 L66 786 Z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#map)">
+    <path d="M60 580 L258 540 L258 800 L60 800 Z" fill="#98D167"/>
+    <path d="M258 540 L512 620 L512 860 L258 800 Z" fill="#BFE48F"/>
+    <path d="M512 620 L754 530 L754 800 L512 860 Z" fill="#9AD16B"/>
+    <path d="M754 530 L960 580 L960 800 L754 800 Z" fill="#BDE28C"/>
+    <g fill="none" stroke="#FCE6B7" stroke-width="50" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M40 662 C 150 660, 220 676, 300 690 S 470 760, 560 752 S 760 724, 980 768"/>
+      <path d="M560 752 C 610 730, 640 690, 690 668 S 840 612, 980 596"/>
+    </g>
+  </g>
+</svg>
