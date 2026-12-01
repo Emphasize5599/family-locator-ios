@@ -103,11 +103,8 @@ struct StoreGalleryView: View {
             LiveCutout(options: folder, region: CGRect(x: 12.3, y: 675.3, width: 350.3, height: 95), cornerRadius: 18.7, width: 367)
                 .galleryFloating(cornerRadius: 18.7 * scale)
                 .offset(x: 36.7, y: 272 + (675.3 - 496) * scale)
-            GalleryCaption(display.sharingCaption).frame(width: 367, alignment: .leading).offset(x: 36.7, y: 587)
-            LiveCutout(options: .init(scene: "store-central-park-gallery-2-android", showsMap: false, showsBar: false, showsBottomControls: false),
-                       region: CGRect(x: 12.3, y: 443.7, width: 350.3, height: 220), cornerRadius: 22.3, width: 367)
-                .galleryFloating(cornerRadius: 22.3 * scale)
-                .offset(x: 36.7, y: 627)
+            sharingCard(width: 367)
+                .offset(x: 36.7, y: 579)
         }
     }
 
@@ -143,11 +140,7 @@ struct StoreGalleryView: View {
                 }
                 .frame(width: column, alignment: .leading)
                 .offset(x: 44, y: 410)
-                VStack(alignment: .leading, spacing: 15) {
-                    GalleryCaption(display.sharingCaption)
-                    friendCard(width: column)
-                }
-                .frame(width: column, alignment: .leading)
+                sharingCard(width: column)
                 .offset(x: width - column - 44, y: 320)
             default:
                 GalleryHeader(title: "Choose who\ncan see you", subtitle: "Nobody sees you until you say yes.")
@@ -199,6 +192,14 @@ struct StoreGalleryView: View {
                        cornerRadius: 18.7, width: width)
                 .galleryFloating(cornerRadius: 18.7 * scale)
         }
+    }
+
+    private func sharingCard(width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 15) {
+            GalleryCaption(display.sharingCaption)
+            friendCard(width: width)
+        }
+        .frame(width: width, alignment: .leading)
     }
 
     @ViewBuilder private func friendCard(width: CGFloat) -> some View {
