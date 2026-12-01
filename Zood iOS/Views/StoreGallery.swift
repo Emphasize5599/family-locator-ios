@@ -3,6 +3,8 @@ import SwiftUI
 
 /// Debug-only App Store artwork. The artwork contains live app views, including their native glass.
 struct StoreGalleryView: View {
+    @EnvironmentObject private var model: AppModel
+
     enum Display: String {
         case iphone, ipad
         case duoOuter = "duo-outer"
@@ -199,12 +201,15 @@ struct StoreGalleryView: View {
         }
     }
 
-    private func friendCard(width: CGFloat) -> some View {
-        LiveCutout(options: .init(scene: "store-central-park-gallery-2-android", showsMap: false,
-                                  showsBar: false, showsBottomControls: false),
-                   region: CGRect(x: 12.3, y: 443.7, width: 350.3, height: 220),
-                   cornerRadius: 22.3, width: width)
-            .galleryFloating(cornerRadius: 22.3 * width / 350.3)
+    @ViewBuilder private func friendCard(width: CGFloat) -> some View {
+        if let jonah = model.friends.first(where: { $0.nickname == "Jonah" }) {
+            FriendPanel(friendID: jonah.id, nicknameDraft: .constant(nil))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, -Spacing.medium)
+                .frame(width: width)
+                .environment(\.horizontalSizeClass, .compact)
+                .galleryFloating(cornerRadius: 24)
+        }
     }
 
     private func requestCard(width: CGFloat) -> some View {

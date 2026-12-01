@@ -59,8 +59,10 @@ python3 Tools/screenshot-tour.py /private/tmp/amidst-ipad --device IPAD_UUID --v
 
 Use a 13-inch iPad Pro for 2064 × 2752. On the Duo simulator, set the pose in Device Hub before capture.
 Use `--display primary` with the device closed for 1398 × 2034 and `--display primary-1` with the device
-open in portrait for 2007 × 2853. Verify the pose and resolution before exporting. Capture the scenes
-again after changing the app UI or gallery layout.
+open in portrait for 2007 × 2853. Verify the pose and resolution before exporting.
+Run `swift Tools/store-gallery-flatten.swift INPUT.png OUTPUT.png` for opaque RGB output and to
+clear any simulator camera overlay in the sky. Capture the scenes again after changing the app UI
+or gallery layout.
 
 ## Xcode side panel
 
