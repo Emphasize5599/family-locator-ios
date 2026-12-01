@@ -189,7 +189,7 @@ private struct ScreenshotTourSceneView: View {
     var body: some View {
         ZStack {
             if scene == "onboarding" { WelcomeTourView() }
-            else if let panel = StoreGalleryView.panel(for: scene) { StoreGalleryView(panel: panel).id(request.token) }
+            else if let gallery = StoreGalleryView(scene: scene) { gallery.id(request.token) }
             else { MainView().id(request.token) }
         }
         .sheet(isPresented: $showingSheet) {
@@ -214,7 +214,7 @@ private struct ScreenshotTourSceneView: View {
             }
             // Give new cities time to load their Apple Maps tiles before a store capture.
             // Gallery panels embed live maps at a reduced scale; give their tiles longer to load.
-            let delay: UInt64 = StoreGalleryView.panel(for: scene) != nil ? 12_000_000_000
+            let delay: UInt64 = StoreGalleryView(scene: scene) != nil ? 12_000_000_000
                 : ScreenshotTour.isStoreScene ? 4_000_000_000 : 1_500_000_000
             do { try await Task.sleep(nanoseconds: delay) } catch { return }
             let ready = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("tour-ready.txt")

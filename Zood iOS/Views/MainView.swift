@@ -68,8 +68,7 @@ struct MainView: View {
         var showsMap = true
         var showsBar = true
         var showsBottomControls = true
-        /// Raises the bottom map buttons (e.g. when the gallery covers the bar with an enlarged one).
-        var bottomControlsLift: CGFloat = 0
+        var showsTopControls = true
     }
     var gallery: GalleryOptions?
     init(gallery: GalleryOptions? = nil) { self.gallery = gallery }
@@ -122,6 +121,9 @@ struct MainView: View {
                 #endif
 
                 controls
+                    #if DEBUG
+                    .opacity(gallery?.showsTopControls == false ? 0 : 1)
+                    #endif
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
 
                 VStack(spacing: Spacing.medium) {
@@ -149,7 +151,6 @@ struct MainView: View {
                             .transition(.opacity)
                             #if DEBUG
                             .opacity(gallery?.showsBottomControls == false ? 0 : 1)
-                            .offset(y: -(gallery?.bottomControlsLift ?? 0))
                             #endif
                     }
                     friendsBar

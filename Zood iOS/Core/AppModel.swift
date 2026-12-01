@@ -238,7 +238,9 @@ final class AppModel: ObservableObject {
         folders = []
         barOrder = []
         if let scenario = StoreTourScene(scene: scene) {
-            if scene.hasSuffix("-timed") || (scene.hasSuffix("-gallery-3") || scene.hasSuffix("-gallery-9")) {
+            let galleryPanel = StoreGalleryView(scene: scene)?.panel
+            let showsPrivacyCards = galleryPanel == 3 || galleryPanel == 9
+            if scene.hasSuffix("-timed") || showsPrivacyCards {
                 // Store screenshot: mid-countdown, with a bit under two-thirds of the time left, so the ring reads
                 // as a running timer rather than one that just started.
                 let started = Date.now.addingTimeInterval(-11 * 60)
@@ -251,12 +253,12 @@ final class AppModel: ObservableObject {
             // Central Park (the store gallery's city): Sam leads every list, so the bar reads Sam, Amelia, Jonah.
             let ordered = scenario == .centralPark && friends.count == 3 ? [friends[2], friends[0], friends[1]] : friends
             if scenario == .centralPark { barOrder = ordered.map { .friend($0.id) } }
-            if scenario == .westminster || scene.hasSuffix("-folder") || scene.hasSuffix("-gallery-2") {
+            if scenario == .westminster || scene.hasSuffix("-folder") || galleryPanel == 2 {
                 let family = FriendFolder(name: "Family", members: ordered.prefix(2).map(\.id))
                 folders = [family]
                 if scenario == .centralPark { barOrder = [.folder(family.id)] + ordered.dropFirst(2).map { .friend($0.id) } }
             }
-            if scenario == .requests || scene.hasSuffix("-requests") || (scene.hasSuffix("-gallery-3") || scene.hasSuffix("-gallery-9")) {
+            if scenario == .requests || scene.hasSuffix("-requests") || showsPrivacyCards {
                 let requester = ZoodUser(userID: Data(repeating: 44, count: 16), username: "luciaortiz",
                                          publicKey: Data(repeating: 44, count: 32))
                 safety.pending[requester.id] = PendingRequest(user: requester,

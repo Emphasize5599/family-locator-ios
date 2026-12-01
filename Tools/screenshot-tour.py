@@ -19,6 +19,8 @@ SCENES = ['onboarding', 'map', 'map-many-friends', 'map-folders', 'map-folders-o
 SHOWCASE_STEPS = ['map', 'friend', 'folder', 'requests', 'invite', 'timed', 'android']
 SCENES += [f'{location}-{step}' for location in ['store-central-park', 'store-highway'] for step in SHOWCASE_STEPS]
 # App Store gallery panels, rendered in the app (Views/StoreGallery.swift).
+WIDE_GALLERIES = {f'store-central-park-gallery-{display}-{n}'
+                  for display in ('ipad', 'duo-outer', 'duo-inner') for n in (1, 2, 3)}
 SCENES += [f'store-central-park-gallery-{n}' for n in (1, 2, 3, 9)]  # 9: calibration grid
 
 
@@ -58,6 +60,7 @@ index=Math.min(Math.max(0,Number(location.hash.slice(1))||0),shots.length-1);ren
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('out', nargs='?', default='/private/tmp/zood-ui-tour')
+    parser.add_argument('--display', help='simctl display ID or name for devices with multiple screens')
     parser.add_argument('--device', help='Optional simulator UUID; otherwise a dedicated tour simulator is created/reused')
     parser.add_argument('--derived-data', default='/private/tmp/zood-tour-derived')
     parser.add_argument('--scenes', default=','.join(SCENES))
@@ -67,13 +70,13 @@ def main():
     args = parser.parse_args()
     scenes = args.scenes.split(',')
     variants = args.variants.split(',')
-    if set(scenes) - set(SCENES) or set(variants) - {'light', 'dark', 'large-text'}:
+    if set(scenes) - set(SCENES) - WIDE_GALLERIES or set(variants) - {'light', 'dark', 'large-text'}:
         parser.error('Unknown scene or variant')
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     captures, failures = [], []
     if args.append and (out / 'manifest.json').exists():
-        allowed = {f'{variant}/{scene}.png' for variant in ['light', 'dark', 'large-text'] for scene in SCENES}
+        allowed = {f'{variant}/{scene}.png' for variant in ['light', 'dark', 'large-text'] for scene in set(SCENES) | WIDE_GALLERIES}
         captures = [c for c in json.loads((out / 'manifest.json').read_text())['captures']
                     if c['file'] in allowed and (out / c['file']).is_file()]
     consecutive_failures = 0
@@ -104,22 +107,23 @@ def main():
         print('Boot status timed out; trying installation on the booted simulator.', flush=True)
     derived = Path(args.derived_data).resolve()
     if not args.no_build:
+        device_family = ['TARGETED_DEVICE_FAMILY=1,2'] if any(scene in WIDE_GALLERIES for scene in scenes) else []
         with (out / 'build.log').open('w') as log:
             subprocess.run(['xcodebuild', '-project', str(ROOT / 'Zood iOS.xcodeproj'), '-scheme', 'Zood iOS',
                             '-configuration', 'Debug', '-sdk', 'iphonesimulator', '-destination', f'id={device}',
-                            '-derivedDataPath', str(derived), 'CODE_SIGNING_ALLOWED=NO', 'build'],
+                            '-derivedDataPath', str(derived), 'CODE_SIGNING_ALLOWED=NO', *device_family, 'build'],
                            stdout=log, stderr=subprocess.STDOUT, check=True)
     app = derived / 'Build/Products/Debug-iphonesimulator/Amidst.app'
     sim('install', device, str(app))
     container = Path(sim('get_app_container', device, BUNDLE, 'data'))
     ready = container / 'Documents/tour-ready.txt'
     previous_appearance = sim('ui', device, 'appearance', check=False)
-    sim('terminate', device, BUNDLE, check=False)
     ready.unlink(missing_ok=True)
     request_file = container / 'Documents/tour-request.json'
     request_file.parent.mkdir(parents=True, exist_ok=True)
     request_file.unlink(missing_ok=True)
-    sim('launch', device, BUNDLE, env=dict(os.environ, SIMCTL_CHILD_ZOOD_SCREENSHOT_TOUR='map'))
+    sim('launch', '--terminate-running-process', device, BUNDLE,
+        env=dict(os.environ, SIMCTL_CHILD_ZOOD_SCREENSHOT_TOUR=scenes[0]))
     try:
         sim('status_bar', device, 'override', '--time', '9:41', '--dataNetwork', 'wifi',
             '--wifiMode', 'active', '--wifiBars', '3', '--batteryState', 'charged', '--batteryLevel', '100')
@@ -132,7 +136,7 @@ def main():
                     ready.unlink(missing_ok=True)
                     token = str(uuid.uuid4())
                     request_file.write_text(json.dumps({'scene': scene, 'token': token, 'largeText': variant == 'large-text'}))
-                    deadline = time.monotonic() + 25
+                    deadline = time.monotonic() + 45
                     while time.monotonic() < deadline:
                         if ready.exists() and ready.read_text() == token:
                             break
@@ -141,7 +145,8 @@ def main():
                         raise RuntimeError('Tour did not signal readiness; refusing to capture a non-tour screen')
                     file = Path(variant) / f'{scene}.png'
                     (out / variant).mkdir(exist_ok=True)
-                    sim('io', device, 'screenshot', str(out / file))
+                    display_flags = [f'--display={args.display}'] if args.display else []
+                    sim('io', device, 'screenshot', *display_flags, str(out / file))
                     captures = [c for c in captures if c['file'] != file.as_posix()]
                     captures.append({'title': f'{scene} · {variant}', 'file': file.as_posix()})
                     consecutive_failures = 0

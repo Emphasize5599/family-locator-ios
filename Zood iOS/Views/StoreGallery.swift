@@ -1,33 +1,70 @@
 #if DEBUG
 import SwiftUI
 
-/// App Store screenshot gallery, rendered by the app itself.
-///
-/// Each panel is one full screen on an iPhone 17 Pro Max simulator (1320 × 2868 px, the App Store's 6.9-inch size),
-/// captured with `Tools/screenshot-tour.py --scenes store-central-park-gallery-1,…`. Because the panels embed live
-/// copies of the real screens, Liquid Glass is the system's own and always matches the current app: change the app,
-/// re-run the capture, and the gallery follows.
-///
-/// Building blocks (all below): `GalleryBackground`, `GalleryHeader`, `GalleryCaption`, `GalleryPhone`,
-/// `LiveCutout` (a region of a live screen, enlarged) and `.galleryFloating` (shadow and glass backing).
+/// Debug-only App Store artwork. The artwork contains live app views, including their native glass.
 struct StoreGalleryView: View {
-    let panel: Int
+    enum Display: String {
+        case iphone, ipad
+        case duoOuter = "duo-outer"
+        case duoInner = "duo-inner"
 
-    /// The panel number for a tour scene like `store-central-park-gallery-2`, or nil for other scenes.
-    static func panel(for scene: String) -> Int? {
-        guard scene.hasPrefix("store-central-park-gallery-") else { return nil }
-        return Int(scene.split(separator: "-").last ?? "")
+        var points: CGSize {
+            switch self {
+            case .iphone: CGSize(width: 440, height: 956)
+            case .ipad: CGSize(width: 1032, height: 1376)
+            case .duoOuter: CGSize(width: 466, height: 678)
+            case .duoInner: CGSize(width: 669, height: 951)
+            }
+        }
+
+        var canvasWidth: CGFloat { 956 * points.width / points.height }
+        var regular: Bool { self == .ipad || self == .duoInner }
+        var sharingCaption: String {
+            "Share from any platform, not just " + (self == .ipad ? "iPadOS" : "iOS")
+        }
+    }
+
+    let panel: Int
+    let display: Display
+
+    init?(scene: String) {
+        let prefix = "store-central-park-gallery-"
+        guard scene.hasPrefix(prefix) else { return nil }
+        let suffix = scene.dropFirst(prefix.count)
+        guard let separator = suffix.lastIndex(of: "-") else {
+            guard let panel = Int(suffix) else { return nil }
+            self.panel = panel
+            display = .iphone
+            return
+        }
+        guard let display = Display(rawValue: String(suffix[..<separator])),
+              let panel = Int(suffix[suffix.index(after: separator)...]) else { return nil }
+        self.panel = panel
+        self.display = display
     }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            GalleryBackground(panel: panel)
-            switch panel {
-            case 1: mapPanel
-            case 2: peoplePanel
-            case 3: privacyPanel
-            default: calibrationPanel
+        GeometryReader { geometry in
+            let width = display.canvasWidth
+            let scale = min(geometry.size.width / width, geometry.size.height / 956)
+            ZStack(alignment: .topLeading) {
+                GalleryBackground(panel: panel, panelWidth: width)
+                if display == .iphone {
+                    switch panel {
+                    case 1: mapPanel
+                    case 2: peoplePanel
+                    case 3: privacyPanel
+                    default: calibrationPanel
+                    }
+                } else {
+                    widePanel
+                }
             }
+            .frame(width: width, height: 956, alignment: .topLeading)
+            .clipped()
+            .scaleEffect(scale, anchor: .topLeading)
+            .frame(width: width * scale, height: 956 * scale, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .ignoresSafeArea()
         .statusBarHidden()
@@ -37,56 +74,162 @@ struct StoreGalleryView: View {
 
     private var mapPanel: some View {
         ZStack(alignment: .topLeading) {
-            GalleryHeader(title: "See where\neveryone is", subtitle: "One private map for the people you trust.")
-            // The real map with the bar hidden: the enlarged bar below stands in for it. The pin button moves up so
-            // it isn't tucked behind the enlarged bar.
+            GalleryHeader(title: "See where\neveryone is", subtitle: "Your map. Even our servers\ncan't see it.")
+            // The enlarged bar below stands in for the map's own bar.
             GalleryPhone(width: 287) {
-                LiveScreen(options: .init(scene: "store-central-park-gallery-1", showsBar: false, bottomControlsLift: 125))
+                LiveScreen(options: .init(scene: "store-central-park-gallery-1", showsBar: false, showsBottomControls: false, showsTopControls: false))
             }
-            .position(x: 220, y: 263 + 318 - 16)
+            .position(x: 220, y: 263 + 318 - 16 - 13)
             LiveCutout(options: .init(scene: "store-central-park-gallery-1", showsMap: false, showsBottomControls: false),
                        region: CGRect(x: 12.3, y: 675.3, width: 254.3, height: 94.3), cornerRadius: 18.7, width: 367)
                 .galleryFloating(cornerRadius: 18.7 * 367 / 254.3)
-                // Ends just above where the phone's bottom corners begin, so the bottom of the iPhone shows below it.
-                .position(x: 220, y: 758)
+                // Sits just above the phone's own bar, so the enlarged bar reads as a zoomed-in copy of it.
+                .position(x: 220, y: 745)
         }
     }
 
     private var peoplePanel: some View {
         let scale = 367 / 350.3
         return ZStack(alignment: .topLeading) {
-            GalleryHeader(title: "Your people,\nat a glance", subtitle: "Folders and friend details, one tap away.")
-            GalleryCaption("Sort friends into folders").offset(x: 36.7, y: 238)
+            GalleryHeader(title: "Your people,\nat a glance", subtitle: "Battery, place and pace,\none tap away.")
+            GalleryCaption("Sort friends into folders").offset(x: 36.7, y: 232)
             // The open folder and the bar, at their real distance apart.
             let folder = MainView.GalleryOptions(scene: "store-central-park-gallery-2-folder", showsMap: false, showsBottomControls: false)
             LiveCutout(options: folder, region: CGRect(x: 12.3, y: 496, width: 194, height: 167.3), cornerRadius: 28, width: 194 * scale)
                 .galleryFloating(cornerRadius: 28 * scale)
-                .offset(x: 36.7, y: 284)
+                .offset(x: 36.7, y: 272)
             LiveCutout(options: folder, region: CGRect(x: 12.3, y: 675.3, width: 350.3, height: 95), cornerRadius: 18.7, width: 367)
                 .galleryFloating(cornerRadius: 18.7 * scale)
-                .offset(x: 36.7, y: 284 + (675.3 - 496) * scale)
-            GalleryCaption("Check in, on iPhone or Android").offset(x: 36.7, y: 607)
+                .offset(x: 36.7, y: 272 + (675.3 - 496) * scale)
+            GalleryCaption(display.sharingCaption).frame(width: 367, alignment: .leading).offset(x: 36.7, y: 587)
             LiveCutout(options: .init(scene: "store-central-park-gallery-2-android", showsMap: false, showsBar: false, showsBottomControls: false),
                        region: CGRect(x: 12.3, y: 443.7, width: 350.3, height: 220), cornerRadius: 22.3, width: 367)
                 .galleryFloating(cornerRadius: 22.3 * scale)
-                .offset(x: 36.7, y: 653)
+                .offset(x: 36.7, y: 627)
         }
     }
 
     private var privacyPanel: some View {
         ZStack(alignment: .topLeading) {
-            GalleryHeader(title: "Choose who\ncan see you", subtitle: "You decide who sees you, and for how long.")
-            GalleryCaption("Approve, deny, or block requests").offset(x: 36.7, y: 238)
+            GalleryHeader(title: "Choose who\ncan see you", subtitle: "Nobody sees you until you say yes.")
+            GalleryCaption("Approve, deny, or block requests").offset(x: 36.7, y: 232)
             LiveCutout(content: RequestsView().environment(\.galleryGlass, true), region: Self.requestCard, cornerRadius: 16.7, width: 367)
                 .galleryFloating(cornerRadius: 16.7 * 367 / Self.requestCard.width)
-                .offset(x: 36.7, y: 284)
-            GalleryCaption("Share for just this trip").offset(x: 36.7, y: 284 + Self.requestCard.height * 367 / Self.requestCard.width + 37)
+                .offset(x: 36.7, y: 272)
+            GalleryCaption("Share for just this trip").offset(x: 36.7, y: 272 + Self.requestCard.height * 367 / Self.requestCard.width + 30)
             // The tile itself is a glass panel (in the app it's the sheet), with the controls' own cards in glass too.
             LiveCutout(content: TimedShareView().environment(\.galleryGlass, true), region: Self.timedControls, cornerRadius: 26, width: 333)
                 .background(Color.clear.floatingSurface(in: RoundedRectangle(cornerRadius: 26 * 333 / Self.timedControls.width, style: .continuous)))
                 .galleryFloating(cornerRadius: 26 * 333 / Self.timedControls.width)
-                .offset(x: 53.7, y: 284 + Self.requestCard.height * 367 / Self.requestCard.width + 37 + 46)
+                .offset(x: 53.7, y: 272 + Self.requestCard.height * 367 / Self.requestCard.width + 30 + 40)
         }
+    }
+
+    private var widePanel: some View {
+        let width = display.canvasWidth
+        let column = (width - 108) / 2
+        return ZStack(alignment: .topLeading) {
+            switch panel {
+            case 1:
+                GalleryHeader(title: "See where\neveryone is", subtitle: "Your map. Even our servers\ncan't see it.")
+                wideMap
+            case 2:
+                GalleryHeader(title: "Your people,\nat a glance", subtitle: "Battery, place and pace,\none tap away.")
+                VStack(alignment: .leading, spacing: 15) {
+                    GalleryCaption("Sort friends into folders")
+                    folderCards(width: column)
+                }
+                .frame(width: column, alignment: .leading)
+                .offset(x: 44, y: 410)
+                VStack(alignment: .leading, spacing: 15) {
+                    GalleryCaption(display.sharingCaption)
+                    friendCard(width: column)
+                }
+                .frame(width: column, alignment: .leading)
+                .offset(x: width - column - 44, y: 320)
+            default:
+                GalleryHeader(title: "Choose who\ncan see you", subtitle: "Nobody sees you until you say yes.")
+                let requestHeight = column * Self.requestCard.height / Self.requestCard.width
+                let timerHeight = column * Self.timedControls.height / Self.timedControls.width
+                cardColumn("Approve, deny, or block requests", width: column, height: requestHeight) {
+                    requestCard(width: column)
+                }
+                .position(x: 44 + column / 2, y: 550)
+                cardColumn("Share for just this trip", width: column, height: timerHeight) {
+                    timerCard(width: column)
+                }
+                .position(x: width - 44 - column / 2, y: 550)
+            }
+        }
+    }
+
+    private var wideMap: some View {
+        let width = display.canvasWidth
+        let screen = display.points
+        let deviceHeight: CGFloat = 575
+        let deviceWidth = deviceHeight * screen.width / screen.height
+        let centerX = width * 0.555
+        let barWidth = deviceWidth * 0.82
+        let barCenter = centerX - deviceWidth * 0.22
+        return ZStack(alignment: .topLeading) {
+            GalleryWideDevice(display: display, width: deviceWidth) {
+                LiveScreen(options: .init(scene: "store-central-park-gallery-1", showsBar: false,
+                                          showsBottomControls: false, showsTopControls: false),
+                           display: display)
+            }
+            .position(x: centerX, y: 550)
+
+            LiveCutout(options: .init(scene: "store-central-park-gallery-1", showsMap: false, showsBottomControls: false),
+                       region: CGRect(x: 12.3, y: 675.3, width: 254.3, height: 94.3), cornerRadius: 18.7, width: barWidth)
+                .galleryFloating(cornerRadius: 18.7 * barWidth / 254.3)
+                .position(x: barCenter, y: 744)
+        }
+    }
+
+    private func folderCards(width: CGFloat) -> some View {
+        let folder = MainView.GalleryOptions(scene: "store-central-park-gallery-2-folder", showsMap: false, showsBottomControls: false)
+        let scale = width / 350.3
+        return VStack(alignment: .leading, spacing: 12 * scale) {
+            LiveCutout(options: folder, region: CGRect(x: 12.3, y: 496, width: 194, height: 167.3),
+                       cornerRadius: 28, width: 194 * scale)
+                .galleryFloating(cornerRadius: 28 * scale)
+            LiveCutout(options: folder, region: CGRect(x: 12.3, y: 675.3, width: 350.3, height: 95),
+                       cornerRadius: 18.7, width: width)
+                .galleryFloating(cornerRadius: 18.7 * scale)
+        }
+    }
+
+    private func friendCard(width: CGFloat) -> some View {
+        LiveCutout(options: .init(scene: "store-central-park-gallery-2-android", showsMap: false,
+                                  showsBar: false, showsBottomControls: false),
+                   region: CGRect(x: 12.3, y: 443.7, width: 350.3, height: 220),
+                   cornerRadius: 22.3, width: width)
+            .galleryFloating(cornerRadius: 22.3 * width / 350.3)
+    }
+
+    private func requestCard(width: CGFloat) -> some View {
+        LiveCutout(content: RequestsView().environment(\.galleryGlass, true),
+                   region: Self.requestCard, cornerRadius: 16.7, width: width)
+            .galleryFloating(cornerRadius: 16.7 * width / Self.requestCard.width)
+    }
+
+    private func timerCard(width: CGFloat) -> some View {
+        let radius = 26 * width / Self.timedControls.width
+        return LiveCutout(content: TimedShareView().environment(\.galleryGlass, true),
+                          region: Self.timedControls, cornerRadius: 26, width: width)
+            .background(Color.clear.floatingSurface(in: RoundedRectangle(cornerRadius: radius, style: .continuous)))
+            .galleryFloating(cornerRadius: radius)
+    }
+
+    private func cardColumn<Card: View>(_ caption: String, width: CGFloat, height: CGFloat,
+                                        @ViewBuilder card: () -> Card) -> some View {
+        card()
+            .frame(width: width, height: height)
+            .overlay(alignment: .topLeading) {
+                GalleryCaption(caption)
+                    .frame(width: width, alignment: .leading)
+                    .alignmentGuide(.top) { $0[.bottom] + 15 }
+            }
     }
 
     /// Where the request card and the timed-share controls sit inside their screens (points, 375 × 812 canvas).
@@ -120,14 +263,23 @@ enum GalleryColors {
 
 /// One landscape across the whole gallery: sky to mint, rolling hills, cute trees, and a winding path along the bottom.
 ///
-/// Everything is laid out in gallery-wide coordinates (each panel is 440 pt wide, plus a 24 pt allowance for the gap
-/// the App Store shows between screenshots), so hills, trees and the path carry on from one panel into the next.
+/// Hills and paths are drawn across the whole strip. On wider formats the scenery is spaced across
+/// more ground while trees, benches, and path strokes keep their proportions.
 /// The path stays in the open strip below every tile (y ≈ 905–950) so it's never hidden; trees may sit behind tiles.
 struct GalleryBackground: View {
     let panel: Int
-    static let panelWidth: CGFloat = 440
+    let panelWidth: CGFloat
+    private static let originalPanelWidth: CGFloat = 440
     static let gap: CGFloat = 24
-    private var originX: CGFloat { CGFloat(max(panel, 1) - 1) * (Self.panelWidth + Self.gap) }
+    private var originX: CGFloat { CGFloat(max(panel, 1) - 1) * (panelWidth + Self.gap) }
+
+    private func expandedX(_ x: CGFloat) -> CGFloat {
+        let section = (x / (Self.originalPanelWidth + Self.gap)).rounded(.down)
+        let local = x - section * (Self.originalPanelWidth + Self.gap)
+        return section * (panelWidth + Self.gap)
+            + min(local, Self.originalPanelWidth) * panelWidth / Self.originalPanelWidth
+            + max(0, local - Self.originalPanelWidth)
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -141,13 +293,14 @@ struct GalleryBackground: View {
                 hill(base: 832, amplitude: 16, wavelength: 410, phase: 1.9, height: h)
                     .fill(Color(red: 0.73, green: 0.88, blue: 0.67))
                 ForEach(Array(Self.nearTrees.enumerated()), id: \.offset) { _, t in tree(t, far: false) }
-                ForEach(Array(Self.fences.enumerated()), id: \.offset) { _, f in fence(from: f.0, to: f.1) }
-                ForEach(Array(Self.benches.enumerated()), id: \.offset) { _, x in bench(at: x) }
+                ForEach(Array(Self.fences.enumerated()), id: \.offset) { _, f in fence(from: expandedX(f.0), to: expandedX(f.1)) }
+                ForEach(Array(Self.benches.enumerated()), id: \.offset) { _, x in bench(at: expandedX(x)) }
                 // The path: a soft edge, then the beige surface.
                 path().stroke(Color(red: 0.86, green: 0.80, blue: 0.62).opacity(0.7), style: StrokeStyle(lineWidth: 17, lineCap: .round, lineJoin: .round))
                 path().stroke(Color(red: 0.98, green: 0.93, blue: 0.79), style: StrokeStyle(lineWidth: 13, lineCap: .round, lineJoin: .round))
-                ForEach(Array(Self.flowers.enumerated()), id: \.offset) { _, f in
-                    Circle().fill(f.color).frame(width: 5, height: 5).position(x: f.x - originX, y: f.y)
+                ForEach(Array(stride(from: CGFloat(8), to: 3 * panelWidth + 2 * Self.gap, by: 37).enumerated()), id: \.offset) { i, x in
+                    Circle().fill(Self.flowerColors[i % Self.flowerColors.count]).frame(width: 5, height: 5)
+                        .position(x: x - originX, y: Self.pathY(x) + (i % 2 == 0 ? 16 : -16) + CGFloat(i % 3) * 2)
                 }
             }
         }
@@ -162,7 +315,7 @@ struct GalleryBackground: View {
         Path { p in
             var x: CGFloat = -10
             p.move(to: CGPoint(x: x, y: Self.pathY(originX + x)))
-            while x <= Self.panelWidth + 10 { x += 4; p.addLine(to: CGPoint(x: x, y: Self.pathY(originX + x))) }
+            while x <= panelWidth + 10 { x += 4; p.addLine(to: CGPoint(x: x, y: Self.pathY(originX + x))) }
         }
     }
 
@@ -171,7 +324,7 @@ struct GalleryBackground: View {
             var x: CGFloat = -10
             func y(_ x: CGFloat) -> CGFloat { base + amplitude * sin(2 * .pi * (originX + x) / wavelength + phase) }
             p.move(to: CGPoint(x: x, y: y(x)))
-            while x <= Self.panelWidth + 10 { x += 6; p.addLine(to: CGPoint(x: x, y: y(x))) }
+            while x <= panelWidth + 10 { x += 6; p.addLine(to: CGPoint(x: x, y: y(x))) }
             p.addLine(to: CGPoint(x: x, y: height)); p.addLine(to: CGPoint(x: -10, y: height)); p.closeSubpath()
         }
     }
@@ -180,7 +333,6 @@ struct GalleryBackground: View {
 
     enum Kind { case round, pine, bush }
     struct Tree { let x: CGFloat; let y: CGFloat; let size: CGFloat; let kind: Kind }
-    struct Flower { let x: CGFloat; let y: CGFloat; let color: Color }
 
     /// Far trees on the back hill (paler); near trees and bushes on the front hill, some straddling the seams.
     static let farTrees: [Tree] = [
@@ -202,10 +354,9 @@ struct GalleryBackground: View {
     /// Panel 1: fence left, bench right. Panel 2: bench left, fence right. Panel 3: fence, bench, fence.
     static let fences: [(CGFloat, CGFloat)] = [(34, 124), (712, 840), (980, 1060), (1250, 1346)]
     static let benches: [CGFloat] = [300, 552, 1160]
-    static let flowers: [Flower] = stride(from: CGFloat(8), to: 1368, by: 37).enumerated().map { i, x in
-        let colors = [Color(red: 1, green: 0.78, blue: 0.35), Color(red: 1, green: 0.62, blue: 0.62), Color.white]
-        return Flower(x: x, y: pathY(x) + (i % 2 == 0 ? 16 : -16) + CGFloat(i % 3) * 2, color: colors[i % 3])
-    }
+    private static let flowerColors: [Color] = [
+        Color(red: 1, green: 0.78, blue: 0.35), Color(red: 1, green: 0.62, blue: 0.62), .white,
+    ]
 
     private static let wood = Color(red: 0.60, green: 0.42, blue: 0.27)
     private static let woodLight = Color(red: 0.74, green: 0.55, blue: 0.36)
@@ -297,7 +448,7 @@ struct GalleryBackground: View {
             }
         }
         .frame(width: s * 1.6, height: s * 1.6, alignment: .bottom)
-        .position(x: t.x - originX, y: t.y - s * 0.8)
+        .position(x: expandedX(t.x) - originX, y: t.y - s * 0.8)
     }
 }
 
@@ -315,16 +466,18 @@ struct GalleryHeader: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title)
                 .font(.system(size: 41, weight: .heavy, design: .rounded))
-                .lineSpacing(-2)
+                .lineSpacing(-6)
                 .foregroundStyle(GalleryColors.navy)
-            Capsule().fill(GalleryColors.accent).frame(width: 43, height: 4.7).padding(.top, 11)
+            Capsule().fill(GalleryColors.accent).frame(width: 43, height: 4.7).padding(.top, 8)
             Text(subtitle)
-                .font(.system(size: 18.7, weight: .semibold, design: .rounded))
+                .font(.system(size: 22, weight: .semibold, design: .rounded))
                 .foregroundStyle(GalleryColors.blue)
+                .lineSpacing(-1)
+                .frame(maxWidth: 367, alignment: .leading)   // wraps at the right margin, not the panel edge
                 .padding(.top, 11)
         }
         .padding(.leading, 36.7)
-        .padding(.top, 63)
+        .padding(.top, 46)
     }
 }
 
@@ -335,6 +488,7 @@ struct GalleryCaption: View {
     var body: some View {
         Text(text)
             .font(.system(size: 22, weight: .bold, design: .rounded))
+            .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(GalleryColors.navy)
     }
 }
@@ -369,6 +523,9 @@ struct GalleryPhone<Screen: View>: View {
             .frame(height: 37 * scale)
             .padding(.top, 11 * scale)
             Capsule().fill(.black).frame(width: 125 * scale, height: 37 * scale).padding(.top, 11 * scale)
+            // The home indicator, like a real iPhone.
+            Capsule().fill(.black).frame(width: 134 * scale, height: 5 * scale)
+                .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 8 * scale)
         }
         .frame(width: width, height: height)
         .padding(7)
@@ -378,15 +535,64 @@ struct GalleryPhone<Screen: View>: View {
     }
 }
 
+/// Device artwork uses the display's native aspect ratio. Duo's status area runs down the right edge.
+private struct GalleryWideDevice<Screen: View>: View {
+    let display: StoreGalleryView.Display
+    let width: CGFloat
+    @ViewBuilder var screen: Screen
+
+    var body: some View {
+        let size = display.points
+        let scale = width / size.width
+        let height = size.height * scale
+        let radius = display == .ipad ? 15.0 : 29.0
+        ZStack(alignment: .topTrailing) {
+            screen
+                .frame(width: size.width, height: size.height)
+                .scaleEffect(scale, anchor: .topLeading)
+                .frame(width: width, height: height, alignment: .topLeading)
+
+            if display != .ipad {
+                VStack(spacing: 7) {
+                    if display == .duoOuter {
+                        Circle().fill(.black).frame(width: 25, height: 25)
+                    }
+                    Text("9:41").font(.system(size: 11, weight: .semibold))
+                    Image(systemName: "wifi").font(.system(size: 10, weight: .semibold))
+                    Image(systemName: "battery.100").font(.system(size: 11))
+                }
+                .foregroundStyle(.black)
+                .padding(.top, 28 * scale)
+                .padding(.trailing, width * 0.045)
+            }
+
+            Capsule().fill(.black.opacity(0.82))
+                .frame(width: 134 * scale, height: 5 * scale)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, 8 * scale)
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: radius))
+        .padding(5)
+        .background(RoundedRectangle(cornerRadius: radius + 5).fill(Color(white: 0.11)))
+        .overlay(RoundedRectangle(cornerRadius: radius + 5).strokeBorder(Color(white: 0.45), lineWidth: 1))
+        .background(ShadowOnly(cornerRadius: radius + 5))
+    }
+}
+
 /// A live copy of the main screen laid out like a 375 × 812 point iPhone (same safe areas), for gallery panels.
 struct LiveScreen: View {
     let options: MainView.GalleryOptions
+    var display: StoreGalleryView.Display = .iphone
+
     var body: some View {
         if #available(iOS 17, *) {
             MainView(gallery: options)
-                .safeAreaPadding(EdgeInsets(top: 44, leading: 0, bottom: 34, trailing: 0))
+                .environment(\.horizontalSizeClass, display.regular ? .regular : .compact)
+                .safeAreaPadding(EdgeInsets(top: display == .iphone ? 44 : 24, leading: 0, bottom: 34, trailing: 0))
         } else {
             MainView(gallery: options)
+                .environment(\.horizontalSizeClass, display.regular ? .regular : .compact)
         }
     }
 }

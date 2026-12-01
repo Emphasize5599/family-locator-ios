@@ -46,6 +46,22 @@ Add new scenes to `ScreenshotTourView` and `SCENES` in the runner as features gr
 
 The `store-*` scenes place fictional friends at distinct public locations in San Francisco, New York, London, and Los Angeles. The three bridge scenes start Maya at successive points on the Golden Gate Bridge and simulate fresh fixes as she drives north. They use the ordinary friend card and map pins. The store scenes require no location permissions or account access.
 
+## App Store gallery
+
+The three light-mode panels are live SwiftUI scenes. On a 6.9-inch iPhone use
+`store-central-park-gallery-1` through `-3`. For the wider layouts, insert
+`ipad`, `duo-outer`, or `duo-inner` before the panel number. For example:
+
+```sh
+python3 Tools/screenshot-tour.py /private/tmp/amidst-ipad --device IPAD_UUID --variants light \
+  --scenes store-central-park-gallery-ipad-1,store-central-park-gallery-ipad-2,store-central-park-gallery-ipad-3
+```
+
+Use a 13-inch iPad Pro for 2064 × 2752. On the Duo simulator, set the pose in Device Hub before capture.
+Use `--display primary` with the device closed for 1398 × 2034 and `--display primary-1` with the device
+open in portrait for 2007 × 2853. Verify the pose and resolution before exporting. Capture the scenes
+again after changing the app UI or gallery layout.
+
 ## Xcode side panel
 
 When the Xcode assistant runs a tour, it also creates a named **Family Locator Screenshot Tour** device-interaction session and captures scenes through Xcode's runtime tools. This is the same side-panel presentation used by **Verify Compact Safety UI**. The assistant follows `AGENTS.md` to provide these captures; the HTML/ZIP is a portable companion.
