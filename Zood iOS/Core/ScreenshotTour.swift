@@ -212,9 +212,8 @@ private struct ScreenshotTourSceneView: View {
                 }
                 guard sheetAppeared else { return }
             }
-            // Give new cities time to load their Apple Maps tiles before a store capture.
-            // Gallery panels embed live maps at a reduced scale; give their tiles longer to load.
-            let delay: UInt64 = StoreGalleryView(scene: scene) != nil ? 12_000_000_000
+            // The cover embeds a live map, so give its tiles longer to load.
+            let delay: UInt64 = StoreGalleryView(scene: scene)?.panel == 1 ? 12_000_000_000
                 : ScreenshotTour.isStoreScene ? 4_000_000_000 : 1_500_000_000
             do { try await Task.sleep(nanoseconds: delay) } catch { return }
             let ready = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("tour-ready.txt")

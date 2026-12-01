@@ -281,17 +281,26 @@ struct GalleryBackground: View {
             + max(0, local - Self.originalPanelWidth)
     }
 
+    private var backHill: Hill {
+        Hill(base: panelWidth > Self.originalPanelWidth ? 742 : 772, amplitude: 26, wavelength: 520, phase: 0.4)
+    }
+
+    private var frontHill: Hill {
+        Hill(base: panelWidth > Self.originalPanelWidth ? 814 : 832, amplitude: 17, wavelength: 410, phase: 1.9)
+    }
+
     var body: some View {
         GeometryReader { geo in
             let h = geo.size.height
             ZStack(alignment: .topLeading) {
                 LinearGradient(colors: [Color(red: 0.90, green: 0.95, blue: 0.99), Color(red: 0.94, green: 0.97, blue: 0.95),
                                         Color(red: 0.87, green: 0.94, blue: 0.89)], startPoint: .top, endPoint: .bottom)
-                hill(base: 772, amplitude: 22, wavelength: 520, phase: 0.4, height: h)
+                hill(backHill, height: h)
                     .fill(Color(red: 0.81, green: 0.92, blue: 0.79).opacity(0.8))
                 ForEach(Array(Self.farTrees.enumerated()), id: \.offset) { _, t in tree(t, far: true) }
-                hill(base: 832, amplitude: 16, wavelength: 410, phase: 1.9, height: h)
+                hill(frontHill, height: h)
                     .fill(Color(red: 0.73, green: 0.88, blue: 0.67))
+                meadow
                 ForEach(Array(Self.nearTrees.enumerated()), id: \.offset) { _, t in tree(t, far: false) }
                 ForEach(Array(Self.fences.enumerated()), id: \.offset) { _, f in fence(from: expandedX(f.0), to: expandedX(f.1)) }
                 ForEach(Array(Self.benches.enumerated()), id: \.offset) { _, x in bench(at: expandedX(x)) }
@@ -319,36 +328,89 @@ struct GalleryBackground: View {
         }
     }
 
-    private func hill(base: CGFloat, amplitude: CGFloat, wavelength: CGFloat, phase: CGFloat, height: CGFloat) -> Path {
+    private struct Hill {
+        let base: CGFloat
+        let amplitude: CGFloat
+        let wavelength: CGFloat
+        let phase: CGFloat
+
+        func y(at x: CGFloat) -> CGFloat {
+            base + amplitude * sin(2 * .pi * x / wavelength + phase)
+        }
+    }
+
+    private func hill(_ hill: Hill, height: CGFloat) -> Path {
         Path { p in
             var x: CGFloat = -10
-            func y(_ x: CGFloat) -> CGFloat { base + amplitude * sin(2 * .pi * (originX + x) / wavelength + phase) }
-            p.move(to: CGPoint(x: x, y: y(x)))
-            while x <= panelWidth + 10 { x += 6; p.addLine(to: CGPoint(x: x, y: y(x))) }
-            p.addLine(to: CGPoint(x: x, y: height)); p.addLine(to: CGPoint(x: -10, y: height)); p.closeSubpath()
+            p.move(to: CGPoint(x: x, y: hill.y(at: originX + x)))
+            while x <= panelWidth + 10 {
+                x += 6
+                p.addLine(to: CGPoint(x: x, y: hill.y(at: originX + x)))
+            }
+            p.addLine(to: CGPoint(x: x, y: height))
+            p.addLine(to: CGPoint(x: -10, y: height))
+            p.closeSubpath()
+        }
+    }
+
+    private var meadow: some View {
+        Canvas { context, size in
+            let start = Int((originX / 33).rounded(.down))
+            let end = Int(((originX + size.width) / 33).rounded(.up))
+            for i in start...end {
+                let x = CGFloat(i) * 33 + CGFloat((i * 7) % 13)
+                let y = min(frontHill.y(at: x) + CGFloat(12 + (i * 11) % 54), Self.pathY(x) - 29)
+                let localX = x - originX
+                let blades = Path { path in
+                    path.move(to: CGPoint(x: localX - 4, y: y - 4))
+                    path.addQuadCurve(to: CGPoint(x: localX, y: y), control: CGPoint(x: localX - 1, y: y - 3))
+                    path.addQuadCurve(to: CGPoint(x: localX + 5, y: y - 5), control: CGPoint(x: localX + 2, y: y - 4))
+                    path.move(to: CGPoint(x: localX, y: y))
+                    path.addLine(to: CGPoint(x: localX + 1, y: y - 7))
+                }
+                context.stroke(blades, with: .color(Color(red: 0.38, green: 0.62, blue: 0.33).opacity(0.45)),
+                               style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+            }
         }
     }
 
     // MARK: Trees
 
-    enum Kind { case round, pine, bush }
-    struct Tree { let x: CGFloat; let y: CGFloat; let size: CGFloat; let kind: Kind }
+    private enum Kind { case round, pine, bush }
 
-    /// Far trees on the back hill (paler); near trees and bushes on the front hill, some straddling the seams.
-    static let farTrees: [Tree] = [
-        .init(x: 18, y: 770, size: 34, kind: .pine), .init(x: 120, y: 765, size: 28, kind: .round),
-        .init(x: 300, y: 778, size: 30, kind: .round), .init(x: 395, y: 772, size: 36, kind: .pine),
-        .init(x: 470, y: 760, size: 30, kind: .round), .init(x: 610, y: 782, size: 32, kind: .pine),
-        .init(x: 760, y: 770, size: 28, kind: .round), .init(x: 905, y: 766, size: 34, kind: .pine),
-        .init(x: 1010, y: 778, size: 30, kind: .round), .init(x: 1180, y: 770, size: 32, kind: .pine),
-        .init(x: 1300, y: 762, size: 30, kind: .round),
+    private struct Tree {
+        let x: CGFloat
+        let depth: CGFloat
+        let size: CGFloat
+        let kind: Kind
+
+        init(_ x: CGFloat, _ depth: CGFloat, _ size: CGFloat, _ kind: Kind) {
+            self.x = x
+            self.depth = depth
+            self.size = size
+            self.kind = kind
+        }
+    }
+
+    private static let farTrees: [Tree] = [
+        .init(18, 17, 35, .pine), .init(53, 24, 25, .round), .init(105, 16, 30, .round),
+        .init(149, 31, 22, .bush), .init(229, 21, 28, .pine), .init(304, 15, 33, .round),
+        .init(346, 26, 24, .bush), .init(391, 18, 35, .pine), .init(427, 16, 30, .round),
+        .init(487, 22, 35, .round), .init(533, 28, 26, .bush), .init(599, 15, 32, .pine),
+        .init(650, 30, 25, .round), .init(698, 18, 34, .pine), .init(756, 27, 28, .round),
+        .init(799, 36, 21, .bush), .init(855, 20, 37, .round), .init(903, 15, 34, .pine),
+        .init(964, 22, 31, .pine), .init(1007, 28, 29, .round), .init(1057, 35, 26, .bush),
+        .init(1118, 22, 34, .round), .init(1181, 17, 33, .pine), .init(1219, 27, 26, .round),
+        .init(1270, 34, 27, .bush), .init(1321, 19, 35, .round), .init(1360, 18, 31, .pine),
     ]
-    static let nearTrees: [Tree] = [
-        .init(x: 14, y: 872, size: 52, kind: .round), .init(x: 418, y: 866, size: 56, kind: .pine),
-        .init(x: 452, y: 884, size: 30, kind: .bush), .init(x: 488, y: 868, size: 48, kind: .round),
-        .init(x: 862, y: 874, size: 52, kind: .round), .init(x: 916, y: 870, size: 58, kind: .pine),
-        .init(x: 950, y: 888, size: 28, kind: .bush), .init(x: 1340, y: 872, size: 50, kind: .round),
-        .init(x: 700, y: 896, size: 26, kind: .bush), .init(x: 1150, y: 896, size: 26, kind: .bush),
+    private static let nearTrees: [Tree] = [
+        .init(14, 48, 54, .round), .init(77, 41, 30, .bush), .init(168, 28, 42, .pine),
+        .init(259, 56, 26, .bush), .init(349, 36, 44, .round), .init(418, 32, 55, .pine),
+        .init(452, 63, 30, .bush), .init(487, 36, 48, .round), .init(575, 47, 34, .bush),
+        .init(677, 31, 51, .pine), .init(742, 42, 28, .bush), .init(863, 43, 54, .round),
+        .init(916, 36, 57, .pine), .init(954, 54, 28, .bush), .init(1031, 31, 44, .round),
+        .init(1132, 60, 29, .bush), .init(1200, 32, 51, .pine), .init(1265, 49, 32, .bush),
+        .init(1341, 35, 53, .round),
     ]
     /// Wooden fence runs (start and end x) and benches (x), just above the path in the open strip under the tiles.
     /// Panel 1: fence left, bench right. Panel 2: bench left, fence right. Panel 3: fence, bench, fence.
@@ -420,6 +482,9 @@ struct GalleryBackground: View {
         let light = far ? Color(red: 0.72, green: 0.88, blue: 0.66) : Color(red: 0.56, green: 0.82, blue: 0.48)
         let trunk = Color(red: 0.62, green: 0.46, blue: 0.32).opacity(far ? 0.6 : 1)
         let s = t.size
+        let x = expandedX(t.x)
+        let hillside = far ? backHill : frontHill
+        let y = min(hillside.y(at: x) + t.depth, Self.pathY(x) - 28)
         ZStack(alignment: .bottom) {
             switch t.kind {
             case .round:
@@ -448,7 +513,13 @@ struct GalleryBackground: View {
             }
         }
         .frame(width: s * 1.6, height: s * 1.6, alignment: .bottom)
-        .position(x: expandedX(t.x) - originX, y: t.y - s * 0.8)
+        .background(alignment: .bottom) {
+            Ellipse()
+                .fill(Color(red: 0.27, green: 0.47, blue: 0.22).opacity(far ? 0.12 : 0.19))
+                .frame(width: s * 0.73, height: s * 0.17)
+                .offset(x: s * 0.1, y: s * 0.065)
+        }
+        .position(x: x - originX, y: y - s * 0.8)
     }
 }
 
