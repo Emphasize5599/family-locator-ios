@@ -12,6 +12,7 @@ struct MainView: View {
     @State private var selectedFriendID: Data?
     @State private var nicknameDraft: FriendNicknameDraft?
     @State private var activeSheet: ActiveSheet?
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// A username to fill in when Add Friend opens from a friend link, and the one-time token when the link had one.
     @State private var addFriendPrefill: String?
     @State private var addFriendInvite: Data?
@@ -27,6 +28,14 @@ struct MainView: View {
     @State private var confirmingUngroup: FriendFolder?
     /// Where the open folder's tile sits horizontally on screen, so its card can open centered above it.
     @State private var openFolderTileMidX: CGFloat?
+    /// Where each friend's tile sits horizontally on screen, kept current so that when a friend is tapped the card
+    /// (iPad) and the camera already know where the tile is.
+    @State private var friendTileMidX: [Data: CGFloat] = [:]
+    /// The horizontal centre of the card-and-bar area on screen (see `OverlapsVerticalStatusColumn`).
+    @State private var bottomStackMidX: CGFloat?
+    @State private var bottomStackMinX: CGFloat?
+    /// The top of the friend bar in window coordinates, for centring a selected friend in the open map area.
+    @State private var barTopGlobal: CGFloat?
     /// The friend bar's height, so an open folder can float just above it.
     @State private var barHeight: CGFloat = 100
     @State private var folderName = ""
@@ -58,6 +67,8 @@ struct MainView: View {
     }
 
     private static let screenSpace = "main-screen"
+    /// The widest the friend card and bar get on large screens (iPad, unfolded iPhone Duo).
+    static let maxPanelWidth: CGFloat = 600
 
     #if DEBUG
     /// Debug-only switches for the App Store gallery (see StoreGallery.swift), which embeds live copies of this
@@ -102,7 +113,7 @@ struct MainView: View {
                 }, onBackgroundTap: {
                     closeFriend()
                     closeFolder()
-                }, onHeadingChanged: { mapHeading = $0 })
+                }, onHeadingChanged: { mapHeading = $0 }, focusArea: mapFocusArea(geometry))
                 .ignoresSafeArea()
                 #if DEBUG
                 .opacity(gallery?.showsMap == false ? 0 : 1)
@@ -129,20 +140,29 @@ struct MainView: View {
                 VStack(spacing: Spacing.medium) {
                     if model.isConnected && !model.location.hasAnyPermission && !ScreenshotTour.isStoreScene {
                         banner("Location access is off, so family can't see you.", systemImage: "location.slash")
+                            .frame(maxWidth: Self.maxPanelWidth)
                             .onTapGesture { model.location.requestPermission() }
                     }
                     BackgroundRefreshView()
                         .padding(.horizontal, Spacing.medium)
+                        .frame(maxWidth: Self.maxPanelWidth)
                     if let id = selectedFriendID, model.local.friends[id] != nil {
                         FriendPanel(friendID: id, nicknameDraft: $nicknameDraft,
                                     maxHeight: geometry.size.height * 0.65, onClose: closeFriend)
                             .id(id)
+                            // On iPad the card follows the folder rules: a fixed width, centred over the friend's
+                            // tile in the bar, or pinned to the margin when the tile is near an edge.
+                            .frame(width: splitsBar ? Self.friendCardWidth : nil)
+                            // iPhone (including both iPhone Duo screens): always at the left, lined up with the bar.
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .offset(x: cardFollowsTile ? friendCardCenterX(screenWidth: geometry.size.width) - (bottomStackMinX ?? 0) - Self.friendCardWidth / 2 : 0)
                             .anchorPreference(key: MapCardBounds.self, value: .bounds) { [$0] }
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                     if model.timedShare != nil {
                         // Running: a status strip instead of the button (Android's "peeking" sheet).
                         TimedSharePeekBar { activeSheet = .timedShare }
+                            .frame(maxWidth: Self.maxPanelWidth)
                             .anchorPreference(key: MapCardBounds.self, value: .bounds) { [$0] }
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
@@ -177,6 +197,19 @@ struct MainView: View {
                             }
                         }
                 }
+                // On iPad the bar's islands sit in the bottom corners (full width); the cards and notices
+                // above keep their own readable widths (`maxPanelWidth`, `friendCardWidth`).
+                // On iPhone Duo the camera and status icons sit in a column down one edge. Only the top buttons
+                // need to stay clear of it; the bar and cards run to the usual edge margin.
+                .modifier(OverlapsVerticalStatusColumn())
+                // Where this area's centre really is: it can reach under the Duo's status column, so it isn't always
+                // the screen's centre. Cards placed over a tile are offset from here.
+                .background(GeometryReader { stack in
+                    let frame = stack.frame(in: .named(Self.screenSpace))
+                    Color.clear
+                        .onAppear { bottomStackMidX = frame.midX; bottomStackMinX = frame.minX }
+                        .compatOnChange(of: frame) { bottomStackMidX = $0.midX; bottomStackMinX = $0.minX }
+                })
                 .padding(.bottom, Spacing.small)
                 .animation(.spring(response: 0.35, dampingFraction: 0.85), value: openFolderID)
                 .animation(.spring(response: 0.35, dampingFraction: 0.85), value: selectedFriendID)
@@ -390,7 +423,83 @@ struct MainView: View {
 
     // MARK: Friends bar
 
+    /// On iPad (a regular-width window) the bar splits into two islands: your people and folders on the left, and
+    /// the app's own Requests and Add buttons on the right, so the buttons never scroll away on a wide screen. On iPhone
+    /// it stays one bar that scrolls as a whole.
+    private var splitsBar: Bool { horizontalSizeClass == .regular }
+
+    /// The people island's natural width: its tiles, the gaps between them and its side padding.
+    private var peopleBarContentWidth: CGFloat {
+        let count = CGFloat(max(model.barItems.count, 1))
+        return count * barItemWidth + (count - 1) * Spacing.large + 2 * Spacing.large
+    }
+
     private var friendsBar: some View {
+        HStack(alignment: .bottom, spacing: Spacing.medium) {
+            // On iPad the people island is only as wide as its people (scrolling if there are more than fit),
+            // tucked into the bottom-left corner; the buttons island takes the bottom-right.
+            peopleBar
+                .frame(maxWidth: splitsBar ? peopleBarContentWidth : .infinity, alignment: .leading)
+                .background(GeometryReader { bar in
+                    let top = bar.frame(in: .global).minY
+                    Color.clear.onAppear { barTopGlobal = top }.compatOnChange(of: top) { barTopGlobal = $0 }
+                })
+            if splitsBar {
+                Spacer(minLength: 0)
+                HStack(spacing: Spacing.large) { barActions }
+                    .padding(.horizontal, Spacing.large)
+                    .padding(.vertical, Spacing.medium)
+                    .floatingSurface(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .fixedSize()
+            }
+        }
+        .padding(.horizontal, Spacing.medium)
+    }
+
+    /// Requests and Add.
+    @ViewBuilder private var barActions: some View {
+        Button {
+            activeSheet = .requests
+        } label: {
+            VStack(spacing: Spacing.tight) {
+                // A red dot on the bell (like Android's) says a request is waiting; the label stays short.
+                Group {
+                    if model.safety.visibleRequests.isEmpty {
+                        Image(systemName: "bell").foregroundStyle(.white)
+                    } else {
+                        // The badge layer comes first: a red dot on a white bell.
+                        Image(systemName: "bell.badge.fill")
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(Color.zoodRed, Color.white)
+                    }
+                }
+                .font(.title2.weight(.semibold))
+                .frame(width: 52, height: 52)
+                .background(Color.zoodBlue, in: Circle())
+                Text("Requests").font(.caption)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(model.safety.visibleRequests.isEmpty ? Text("Requests") : Text("Requests, \(model.safety.visibleRequests.count) waiting"))
+
+        Button {
+            addFriendPrefill = nil
+            addFriendInvite = nil
+            activeSheet = .addFriend
+        } label: {
+            VStack(spacing: Spacing.tight) {
+                Image(systemName: "plus")
+                    .font(.title2.weight(.semibold))
+                    .frame(width: 52, height: 52)
+                    .background(Color.zoodBlue, in: Circle())
+                    .foregroundStyle(.white)
+                Text("Add").font(.caption)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var peopleBar: some View {
         ScrollViewReader { proxy in
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: Spacing.large) {
@@ -403,52 +512,15 @@ struct MainView: View {
                     }
                 }
 
-                // A thin line between your people and the app's own buttons. Everything still scrolls together.
-                Capsule()
-                    .fill(Color.cardSecondary.opacity(0.4))
-                    .frame(width: 1, height: 44)
-                    .padding(.bottom, Spacing.large)
-                    .accessibilityHidden(true)
-
-                Button {
-                    activeSheet = .requests
-                } label: {
-                    VStack(spacing: Spacing.tight) {
-                        // A red dot on the bell (like Android's) says a request is waiting; the label stays short.
-                        Group {
-                            if model.safety.visibleRequests.isEmpty {
-                                Image(systemName: "bell").foregroundStyle(.white)
-                            } else {
-                                // The badge layer comes first: a red dot on a white bell.
-                                Image(systemName: "bell.badge.fill")
-                                    .symbolRenderingMode(.palette)
-                                    .foregroundStyle(Color.zoodRed, Color.white)
-                            }
-                        }
-                        .font(.title2.weight(.semibold))
-                        .frame(width: 52, height: 52)
-                        .background(Color.zoodBlue, in: Circle())
-                        Text("Requests").font(.caption)
-                    }
+                if !splitsBar {
+                    // A thin line between your people and the app's own buttons. Everything still scrolls together.
+                    Capsule()
+                        .fill(Color.cardSecondary.opacity(0.4))
+                        .frame(width: 1, height: 44)
+                        .padding(.bottom, Spacing.large)
+                        .accessibilityHidden(true)
+                    barActions
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(model.safety.visibleRequests.isEmpty ? Text("Requests") : Text("Requests, \(model.safety.visibleRequests.count) waiting"))
-
-                Button {
-                    addFriendPrefill = nil
-                    addFriendInvite = nil
-                    activeSheet = .addFriend
-                } label: {
-                    VStack(spacing: Spacing.tight) {
-                        Image(systemName: "plus")
-                            .font(.title2.weight(.semibold))
-                            .frame(width: 52, height: 52)
-                            .background(Color.zoodBlue, in: Circle())
-                            .foregroundStyle(.white)
-                        Text("Add").font(.caption)
-                    }
-                }
-                .buttonStyle(.plain)
             }
             .padding(.horizontal, Spacing.large)
             .padding(.vertical, Spacing.medium)
@@ -478,7 +550,6 @@ struct MainView: View {
         #endif
         }
         .floatingSurface(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(.horizontal, Spacing.medium)
     }
 
     // MARK: Friend bar items and folders
@@ -505,6 +576,13 @@ struct MainView: View {
             .frame(width: barItemWidth)
             // Like the Home Screen: the lifted item's spot is empty, and everything else jiggles.
             .opacity(dragging == id ? 0 : 1)
+            // Records where this tile is (iPad places the card above it, and the camera centres beside the card).
+            .background(GeometryReader { tile in
+                let midX = tile.frame(in: .named(Self.screenSpace)).midX
+                Color.clear
+                    .onAppear { friendTileMidX[friend.id] = midX }
+                    .compatOnChange(of: midX) { friendTileMidX[friend.id] = $0 }
+            })
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
@@ -625,6 +703,41 @@ struct MainView: View {
     ///
     /// The card is as wide as its grid needs, and opens centered above the folder's tile; near either edge it
     /// stops at the screen margin instead.
+    /// iPad only: the friend card opens over the friend's tile, like a folder. On every iPhone it stays at the left.
+    /// The device type (not the window size) is the rule here, because an unfolded iPhone Duo is as wide as an iPad
+    /// window yet should keep the iPhone's card position. It's fixed for the life of the app, so reading it once is fine.
+    private static let isPad = UIDevice.current.userInterfaceIdiom == .pad
+    private var cardFollowsTile: Bool { splitsBar && Self.isPad }
+
+    /// The open map area a selected friend is centred in (see `MapFocusArea`). `geometry` is this screen's safe area.
+    private func mapFocusArea(_ geometry: GeometryProxy) -> MapFocusArea {
+        let screen = geometry.frame(in: .global)
+        var area = MapFocusArea(barTop: barTopGlobal)
+        if splitsBar {
+            // iPad and the unfolded iPhone Duo: the card sits beside the open area, so centre to its right, and
+            // vertically between the bar and the top of the screen.
+            if selectedFriendID != nil {
+                let cardCenter = cardFollowsTile ? friendCardCenterX(screenWidth: geometry.size.width)
+                    : (bottomStackMinX ?? 0) + Self.friendCardWidth / 2
+                area.cardTrailing = screen.minX + cardCenter + Self.friendCardWidth / 2 - Spacing.medium
+            }
+        } else {
+            // iPhone: between the bar and the bottom of the Dynamic Island or notch.
+            area.top = screen.minY
+        }
+        return area
+    }
+
+    /// The friend card's width on iPad, including its own side padding.
+    static let friendCardWidth: CGFloat = 440
+
+    /// Like `folderCenterX`: over the selected friend's tile, kept inside the screen margins.
+    private func friendCardCenterX(screenWidth: CGFloat) -> CGFloat {
+        let width = Self.friendCardWidth
+        let tileX = selectedFriendID.flatMap { friendTileMidX[$0] } ?? screenWidth / 2
+        return min(max(tileX, width / 2), screenWidth - width / 2)
+    }
+
     /// Centered over the folder's tile, or pinned to the screen margin when the tile is near an edge.
     private func folderCenterX(width: CGFloat, screenWidth: CGFloat) -> CGFloat {
         let margin = Spacing.medium
@@ -715,7 +828,7 @@ struct MainView: View {
         .contentShape(Rectangle())
         // Drop anyone onto the open folder to add them.
         .onDrop(of: [.plainText], delegate: FolderGridDropDelegate(folderID: folder.id, member: nil, model: model, dragging: $dragging))
-        .offset(x: centerX - screenWidth / 2)
+        .offset(x: centerX - (bottomStackMidX ?? screenWidth / 2))
     }
 
     private func folderMember(_ friend: Friend, in folder: FriendFolder) -> some View {
@@ -831,5 +944,31 @@ private struct MapCardBounds: PreferenceKey {
 
     static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) {
         value.append(contentsOf: nextValue())
+    }
+}
+
+/// Lets content extend into the side safe area that holds the iPhone Duo's vertical status column (camera, time,
+/// battery), which iOS 27.1 reports through `toolbarVerticalEdge`. Elsewhere, including an iPhone in landscape,
+/// nothing changes.
+private struct OverlapsVerticalStatusColumn: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 27.1, *) {
+            ColumnAware(content: content)
+        } else {
+            content
+        }
+    }
+
+    @available(iOS 27.1, *)
+    private struct ColumnAware: View {
+        let content: Content
+        @Environment(\.toolbarVerticalEdge) private var columnEdge
+        var body: some View {
+            switch columnEdge {
+            case .leading: content.ignoresSafeArea(.container, edges: .leading)
+            case .trailing: content.ignoresSafeArea(.container, edges: .trailing)
+            default: content
+            }
+        }
     }
 }

@@ -182,8 +182,9 @@ struct ContentFittedSheet<Content: View>: View {
     @Environment(\.galleryGlass) private var galleryGlass
     /// Measured content height, without any bottom inset.
     @State private var contentHeight: CGFloat = 450
-    /// On-screen keyboard height, 0 when hidden.
-    @State private var keyboardHeight: CGFloat = 0
+    /// Whether the on-screen keyboard is up. Only the fact matters: the keyboard's frame is in screen coordinates,
+    /// which don't describe this sheet once its window can resize (iPad, iPhone Duo).
+    @State private var keyboardShown = false
 
     // Detent heights exclude the safe area: iOS adds the home-indicator/keyboard inset itself.
     // Adding that inset again can accidentally save the keyboard's height as empty sheet space.
@@ -222,7 +223,7 @@ struct ContentFittedSheet<Content: View>: View {
                 // about 15 pt), content uses the standard 20 pt sheet margins, and the bottom matches the sides.
                 .padding(.horizontal, Spacing.sheetMargin)
                 .padding(.top, Spacing.medium)
-                .padding(.bottom, keyboardHeight > 0 ? Spacing.small : Spacing.sheetMargin)
+                .padding(.bottom, keyboardShown ? Spacing.small : Spacing.sheetMargin)
                 .frame(maxWidth: .infinity)
                 .background(GeometryReader { geometry in
                     Color.clear.preference(key: FittedSheetHeightKey.self, value: geometry.size.height)
@@ -234,15 +235,15 @@ struct ContentFittedSheet<Content: View>: View {
             }
         }
         .background((galleryGlass ? Color.clear : Color(.systemGroupedBackground)).ignoresSafeArea())
-        .compatFittedDetent(height: sheetHeight, allowsFullHeight: keyboardHeight == 0)
+        .compatFittedDetent(height: sheetHeight, allowsFullHeight: !keyboardShown)
         .task {
-            for await note in NotificationCenter.default.notifications(named: UIResponder.keyboardWillShowNotification) {
-                keyboardHeight = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0
+            for await _ in NotificationCenter.default.notifications(named: UIResponder.keyboardWillShowNotification) {
+                keyboardShown = true
             }
         }
         .task {
             for await _ in NotificationCenter.default.notifications(named: UIResponder.keyboardWillHideNotification) {
-                keyboardHeight = 0
+                keyboardShown = false
             }
         }
     }

@@ -13,6 +13,18 @@ struct MapCommand: Equatable {
     var id = UUID()
 }
 
+/// Where on screen a selected friend should end up, in window coordinates. The camera centres them in the open map
+/// area: between the top of the friend bar and the top of the screen (or, on iPhone, the bottom of the Dynamic Island
+/// or notch), and on wide layouts also between the friend card's right edge and the screen's right edge.
+struct MapFocusArea: Equatable {
+    /// The top of the friend bar.
+    var barTop: CGFloat?
+    /// The highest point the friend should be centred under: 0 on wide layouts, the safe-area top on iPhone.
+    var top: CGFloat = 0
+    /// The friend card's right edge, on wide layouts where the card sits beside the open area. Nil centres horizontally.
+    var cardTrailing: CGFloat?
+}
+
 /// MKMapView wrapper (SwiftUI's annotation-builder `Map` needs iOS 17; this app supports iOS 15).
 struct FriendMapView: UIViewRepresentable {
     let friends: [Friend]
@@ -23,6 +35,8 @@ struct FriendMapView: UIViewRepresentable {
     /// Tap on the map itself (not a pin), used to close the friend card.
     var onBackgroundTap: () -> Void = {}
     var onHeadingChanged: (Double) -> Void = { _ in }
+    /// Where to put a selected friend on screen (see `MapFocusArea`).
+    var focusArea = MapFocusArea()
 
     final class MapView: MKMapView {
         var onSizeChanged: (() -> Void)?
@@ -58,6 +72,7 @@ struct FriendMapView: UIViewRepresentable {
         coordinator.onSelect = onSelect
         coordinator.onBackgroundTap = onBackgroundTap
         coordinator.onHeadingChanged = onHeadingChanged
+        coordinator.focusArea = focusArea
         coordinator.sync(friends: friends, on: map)
         coordinator.raise(selectedID, on: map)
         let command = command
@@ -138,6 +153,23 @@ struct FriendMapView: UIViewRepresentable {
             }
         }
 
+        var focusArea = MapFocusArea()
+
+        /// How far the viewport's centre must sit from a friend (in map points, at `pointsPerPixel` map points per
+        /// screen point) so the friend appears in the middle of the open area instead of the middle of the screen.
+        private func focusOffset(_ map: MKMapView, pointsPerPixel scale: Double) -> (dx: Double, dy: Double) {
+            let bounds = map.bounds
+            let barTop = focusArea.barTop.map { map.convert(CGPoint(x: 0, y: $0), from: nil).y } ?? bounds.height - 110
+            let top = map.convert(CGPoint(x: 0, y: focusArea.top), from: nil).y
+            let targetY = (max(0, top) + barTop) / 2
+            let targetX = focusArea.cardTrailing.map { (map.convert(CGPoint(x: $0, y: 0), from: nil).x + bounds.width) / 2 }
+                ?? bounds.midX
+            // MapKit centres the viewport inside the map's layout margins (safe area plus the room kept for the
+            // Maps logo), not the full bounds, so measure from that centre.
+            let viewportCenter = map.layoutMarginsGuide.layoutFrame
+            return (Double(viewportCenter.midX - targetX) * scale, Double(viewportCenter.midY - targetY) * scale)
+        }
+
         func updateCamera(on map: MKMapView, command: MapCommand?, selectedFriend: Friend?) {
             guard map.bounds.width > 1, map.bounds.height > 1 else { return }
             if cameraSelectionID != selectedFriend?.id {
@@ -199,7 +231,8 @@ struct FriendMapView: UIViewRepresentable {
 
         private func recenter(_ map: MKMapView, at point: MKMapPoint) {
             map.setUserTrackingMode(.none, animated: false)
-            let lifted = MKMapPoint(x: point.x, y: point.y + map.visibleMapRect.size.height * 0.06)
+            let offset = focusOffset(map, pointsPerPixel: map.visibleMapRect.size.width / Double(map.bounds.width))
+            let lifted = MKMapPoint(x: point.x + offset.dx, y: point.y + offset.dy)
             map.setCenter(lifted.coordinate, animated: !UIAccessibility.isReduceMotionEnabled)
         }
 
@@ -213,7 +246,12 @@ struct FriendMapView: UIViewRepresentable {
             let endWidth = max(1, min(intendedWidth ?? width, streetWidth))
             let start = MKMapPoint(x: rect.midX, y: rect.midY)
             let dx = horizontalDelta(from: start.x, to: point.x)
-            let end = MKMapPoint(x: start.x + dx, y: point.y + (liftForCard ? endWidth * aspect * 0.06 : 0))
+            // MapKit fits the requested view inside the layout margins, so the zoom it settles on is set by whichever
+            // side of that smaller frame is the tighter fit.
+            let margins = map.layoutMarginsGuide.layoutFrame
+            let settledScale = max(endWidth / Double(margins.width), endWidth * aspect / Double(margins.height))
+            let offset = liftForCard ? focusOffset(map, pointsPerPixel: settledScale) : (dx: 0.0, dy: 0.0)
+            let end = MKMapPoint(x: start.x + dx + offset.dx, y: point.y + offset.dy)
             let camera = map.camera
             if liftForCard, camera.heading == 0, camera.pitch == 0, map.userTrackingMode == .none {
                 // Android retains the current zoom when already close. Allow a small screen-space

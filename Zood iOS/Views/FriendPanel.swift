@@ -565,6 +565,11 @@ struct FriendPanel: View {
             address = scene.hasPrefix("store-highway-") ? "US 101, Golden Gate Bridge" : "Golden Gate Bridge"
             return
         }
+        // Store gallery captures: a fixed address, so a slow reverse lookup never leaves raw coordinates on the card.
+        if let scene = ScreenshotTour.scene, StoreTourScene(scene: scene) == .centralPark {
+            address = "Central Park, New York"
+            return
+        }
         #endif
         guard let location else { address = nil; return }
         let placemarks = try? await CLGeocoder().reverseGeocodeLocation(

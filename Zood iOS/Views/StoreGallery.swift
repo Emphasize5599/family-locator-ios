@@ -134,14 +134,18 @@ struct StoreGalleryView: View {
                 wideMap
             case 2:
                 GalleryHeader(title: "Your people,\nat a glance", subtitle: "Battery, place and pace,\none tap away.")
-                VStack(alignment: .leading, spacing: 15) {
-                    GalleryCaption("Sort friends into folders")
+                // Like panel 3: both cards centred at the same height, each caption hanging above its card.
+                let folderScale = column / 350.3
+                let folderHeight = (167.3 + 12 + 95) * folderScale
+                let friendHeight = Self.friendCardHeight * column / 350
+                cardColumn("Sort friends into folders", width: column, height: folderHeight) {
                     folderCards(width: column)
                 }
-                .frame(width: column, alignment: .leading)
-                .offset(x: 44, y: 410)
-                sharingCard(width: column)
-                .offset(x: width - column - 44, y: 320)
+                .position(x: 44 + column / 2, y: 550)
+                cardColumn(display.sharingCaption, width: column, height: friendHeight) {
+                    friendCard(width: column)
+                }
+                .position(x: width - 44 - column / 2, y: 550)
             default:
                 GalleryHeader(title: "Choose who\ncan see you", subtitle: "Nobody sees you until you say yes.")
                 let requestHeight = column * Self.requestCard.height / Self.requestCard.width
@@ -204,12 +208,19 @@ struct StoreGalleryView: View {
 
     @ViewBuilder private func friendCard(width: CGFloat) -> some View {
         if let jonah = model.friends.first(where: { $0.nickname == "Jonah" }) {
+            // Laid out at an iPhone card's natural width, then scaled to the column, like the other cutouts.
+            // Laid out at the narrower column width instead, the header ran out of room and wrapped the name
+            // under the photo.
+            let natural: CGFloat = 350
+            let scale = width / natural
             FriendPanel(friendID: jonah.id, nicknameDraft: .constant(nil))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, -Spacing.medium)
-                .frame(width: width)
+                .frame(width: natural)
                 .environment(\.horizontalSizeClass, .compact)
                 .galleryFloating(cornerRadius: 24)
+                .scaleEffect(scale, anchor: .topLeading)
+                .frame(width: width, height: Self.friendCardHeight * scale, alignment: .topLeading)
         }
     }
 
@@ -237,6 +248,9 @@ struct StoreGalleryView: View {
                     .alignmentGuide(.top) { $0[.bottom] + 15 }
             }
     }
+
+    /// The friend card's height at its natural 350 pt width, used to reserve its scaled space in wide panels.
+    static let friendCardHeight: CGFloat = 208
 
     /// Where the request card and the timed-share controls sit inside their screens (points, 375 × 812 canvas).
     static let requestCard = CGRect(x: 20, y: 145, width: 335, height: 122)
