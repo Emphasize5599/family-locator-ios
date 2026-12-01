@@ -48,10 +48,15 @@ struct RequestsView: View {
                         HStack(spacing: Spacing.tight) {
                             let shareOnApproval = model.sharesWithNewFriends && request.requiresFreshOffer != true
                             Button { perform { try await model.approveRequest(request, shareBack: shareOnApproval) } } label: {
+                                // The main choice keeps its full label ("Approve & Share" was cut off on smaller
+                                // iPhones when all three buttons were forced to the same width); Deny and Block share
+                                // what's left.
                                 Text(shareOnApproval ? "Approve & Share" : "Approve")
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.72)
-                                    .frame(maxWidth: .infinity, minHeight: 36)
+                                    .minimumScaleFactor(0.85)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .frame(minHeight: 36)
+                                    .padding(.horizontal, Spacing.tight)
                             }
                             .buttonStyle(.bordered)
                             .tint(.zoodGreen)
@@ -76,7 +81,7 @@ struct RequestsView: View {
                     }
                     .padding(Spacing.medium)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+                    .cardSurface(in: RoundedRectangle(cornerRadius: 20))
                 }
                 if let error { Text(error).foregroundStyle(Color.zoodRed) }
             }

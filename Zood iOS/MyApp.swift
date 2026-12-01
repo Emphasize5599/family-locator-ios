@@ -1,5 +1,6 @@
 import SwiftUI
 import BackgroundTasks
+import UserNotifications
 
 /// The largest Dynamic Type size the app follows. Sheets inherit it from the root view.
 let maxTextSize = DynamicTypeSize.accessibility1
@@ -23,13 +24,14 @@ let maxTextSize = DynamicTypeSize.accessibility1
     }
 }
 
-final class RefreshDelegate: NSObject, UIApplicationDelegate {
+final class RefreshDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     static let identifier = "com.bensanzone.amidst.refresh"
     lazy var model = AppModel()
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         if !ScreenshotTour.isEnabled {
+            UNUserNotificationCenter.current().delegate = self
             BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.identifier, using: .main) { [weak self] task in
                 MainActor.assumeIsolated {
                     guard let self, let refresh = task as? BGAppRefreshTask else {
@@ -41,6 +43,15 @@ final class RefreshDelegate: NSObject, UIApplicationDelegate {
             }
         }
         return true
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                             didReceive response: UNNotificationResponse) async {
+        guard response.notification.request.identifier == "amidst.friend-requests",
+              response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+        await MainActor.run {
+            if model.credentials != nil { model.openRequestsFromNotification = true }
+        }
     }
 
     private func run(_ refresh: BGAppRefreshTask) {

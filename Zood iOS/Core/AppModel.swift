@@ -63,6 +63,7 @@ final class AppModel: ObservableObject {
     /// A friend link that was opened (see `FriendLink`), waiting for the map screen to show it.
     /// Kept here rather than in a view so a link opened while signed out is still handled right after sign-in.
     @Published var pendingFriendLink: PendingFriendLink?
+    @Published var openRequestsFromNotification = false
     /// The running timed share, if any (see `TimedShare`).
     @Published private(set) var timedShare: TimedShare?
     /// Friends whose phones we're asking "can you answer location requests?" before showing Unsupported.
@@ -204,6 +205,7 @@ final class AppModel: ObservableObject {
     func configureTourScene(_ scene: String) {
         guard ScreenshotTour.isEnabled else { return }
         safety = SafetyState()
+        timedShare = nil
         var fixture = ScreenshotTour.friend
         if scene == "friend-short-name" {
             fixture.nickname = "Dad"
@@ -235,17 +237,31 @@ final class AppModel: ObservableObject {
         }
         folders = []
         barOrder = []
-        if let scenario = StoreTourScene(rawValue: scene) {
+        if let scenario = StoreTourScene(scene: scene) {
+            if scene.hasSuffix("-timed") || (scene.hasSuffix("-gallery-3") || scene.hasSuffix("-gallery-9")) {
+                // Store screenshot: mid-countdown, with a bit under two-thirds of the time left, so the ring reads
+                // as a running timer rather than one that just started.
+                let started = Date.now.addingTimeInterval(-11 * 60)
+                timedShare = TimedShare(keyPair: ScreenshotTour.credentials.keyPair,
+                    boxID: Data(repeating: 0, count: ZoodConstants.dropBoxIDLength),
+                    expiresAt: started.addingTimeInterval(TimedShare.initialDuration), countdownStart: started)
+            }
             let friends = scenario.friends()
             local.friends = Dictionary(uniqueKeysWithValues: friends.map { ($0.id, $0) })
-            if scenario == .westminster {
-                folders = [FriendFolder(name: "Family", members: Array(friends.prefix(2).map(\.id)))]
+            // Central Park (the store gallery's city): Sam leads every list, so the bar reads Sam, Amelia, Jonah.
+            let ordered = scenario == .centralPark && friends.count == 3 ? [friends[2], friends[0], friends[1]] : friends
+            if scenario == .centralPark { barOrder = ordered.map { .friend($0.id) } }
+            if scenario == .westminster || scene.hasSuffix("-folder") || scene.hasSuffix("-gallery-2") {
+                let family = FriendFolder(name: "Family", members: ordered.prefix(2).map(\.id))
+                folders = [family]
+                if scenario == .centralPark { barOrder = [.folder(family.id)] + ordered.dropFirst(2).map { .friend($0.id) } }
             }
-            if scenario == .requests {
+            if scenario == .requests || scene.hasSuffix("-requests") || (scene.hasSuffix("-gallery-3") || scene.hasSuffix("-gallery-9")) {
                 let requester = ZoodUser(userID: Data(repeating: 44, count: 16), username: "luciaortiz",
                                          publicKey: Data(repeating: 44, count: 32))
                 safety.pending[requester.id] = PendingRequest(user: requester,
-                    boxID: Data(repeating: 45, count: 16), nickname: "Lucia Ortiz")
+                    boxID: Data(repeating: 45, count: 16), nickname: "Lucia Ortiz",
+                    avatar: ScreenshotTour.storePortrait("Lucia Ortiz"))
             }
             return
         }
@@ -289,12 +305,13 @@ final class AppModel: ObservableObject {
         if scene != "blocked-empty" { safety.blocked[ScreenshotTour.blocked.id] = ScreenshotTour.blocked }
     }
 
-    func simulateBridgeDrive(_ scenario: StoreTourScene) async {
+    func simulateBridgeDrive(_ scenario: StoreTourScene, scene: String) async {
         guard let progress = scenario.bridgeProgress, let friendID = friends.first?.id else { return }
         let start = Date.now
-        let remaining = (1 - progress) * 150
-        while ScreenshotTour.scene == scenario.rawValue {
+        let remaining = (1 - progress) * 100
+        while ScreenshotTour.scene == scene {
             do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
+            guard ScreenshotTour.scene == scene, !Task.isCancelled else { return }
             let now = Date.now
             let elapsed = now.timeIntervalSince(start)
             local.friends[friendID]?.location = scenario.bridgeLocation(elapsed: elapsed, now: now)
@@ -473,6 +490,8 @@ final class AppModel: ObservableObject {
     /// Stops all syncing and location work and erases this account's data from the phone, so the next person to
     /// sign in on this iPhone sees none of it.
     func logOut() {
+        RequestNotifications.clear()
+        openRequestsFromNotification = false
         RefreshDelegate.cancel()
         backupTask?.cancel()
         backupTask = nil
@@ -1492,8 +1511,12 @@ final class AppModel: ObservableObject {
             return
         }
         guard let id = credentials?.userID else { return }
+        let previous = Set(safety.visibleRequests.map(\.id))
+        let next = Set(state.visibleRequests.map(\.id))
         try SafetyStore.save(state, for: id)
         safety = state
+        if next.isEmpty { RequestNotifications.clear() }
+        else if !isForeground, !next.isSubset(of: previous) { RequestNotifications.show() }
     }
 
     /// Declines an incoming request; the sender isn't notified.

@@ -29,8 +29,7 @@ struct TimedShareView: View {
                     }
                     .tint(.zoodGreen)
                     .padding(Spacing.large)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground),
-                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .cardSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                     countdown
 
@@ -128,7 +127,7 @@ struct TimedShareView: View {
             Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
                 .font(.footnote)
                 .foregroundStyle(Color.zoodRed)
-        } else if !model.location.hasAnyPermission {
+        } else if !model.location.hasAnyPermission && !(ScreenshotTour.isStoreScene && isRunning) {
             Label("Timed sharing needs location access.", systemImage: "location.slash")
                 .font(.footnote)
                 .foregroundStyle(Color.zoodOrange)

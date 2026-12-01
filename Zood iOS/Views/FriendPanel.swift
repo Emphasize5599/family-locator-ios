@@ -561,8 +561,8 @@ struct FriendPanel: View {
 
     private func lookUpAddress(_ location: FriendLocation?) async {
         #if DEBUG
-        if ScreenshotTour.scene.flatMap(StoreTourScene.init(rawValue:))?.bridgeProgress != nil {
-            address = "Golden Gate Bridge"
+        if let scene = ScreenshotTour.scene, StoreTourScene(scene: scene)?.bridgeProgress != nil {
+            address = scene.hasPrefix("store-highway-") ? "US 101, Golden Gate Bridge" : "Golden Gate Bridge"
             return
         }
         #endif

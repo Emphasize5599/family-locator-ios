@@ -18,7 +18,7 @@
   ],
   "files": [
     { "path": "Zood-iOS-Info.plist" },
-    { "kind": "folder", "path": "Zood iOS", "target-membership": [ "Zood iOS" ] },
+    { "kind": "folder", "path": "Zood iOS", "target-membership": [ "Amidst" ] },
     {
       "kind": "group",
       "name": "Products",
@@ -29,7 +29,7 @@
   ],
   "targets": [
     {
-      "name": "Zood iOS",
+      "name": "Amidst",
       "id": "000000000000000100000000",
       "product": "Products/Amidst.app",
       "product-type": "application",
@@ -48,7 +48,8 @@
       "build-settings": {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION": "73",
+        "CURRENT_PROJECT_VERSION": "74",
+        "DEVELOPMENT_TEAM": "ZQ357M85HS",
         "ENABLE_APP_SANDBOX": "YES",
         "ENABLE_PREVIEWS": "YES",
         "ENABLE_USER_SELECTED_FILES": "readonly",
@@ -56,8 +57,8 @@
         "INFOPLIST_FILE": "Zood-iOS-Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Amidst",
         "INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription": "Allow \"Always\" so family can see where you are and request your location even when the app isn't open. Your location is end-to-end encrypted.",
-        "INFOPLIST_KEY_NSMotionUsageDescription": "Lets family see whether you're walking, running, cycling or driving next to your location. It's end-to-end encrypted like your location.",
         "INFOPLIST_KEY_NSLocationWhenInUseUsageDescription": "Your location is end-to-end encrypted and shared only with the friends you choose.",
+        "INFOPLIST_KEY_NSMotionUsageDescription": "Lets family see whether you're walking, running, cycling or driving next to your location. It's end-to-end encrypted like your location.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
@@ -75,7 +76,7 @@
         "IPHONEOS_DEPLOYMENT_TARGET": "15.0",
         "LD_RUNPATH_SEARCH_PATHS": "@executable_path/Frameworks",
         "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "@executable_path/../Frameworks",
-        "MARKETING_VERSION": "1.1.70",
+        "MARKETING_VERSION": "1.1.71",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.bensanzone.amidst",
         "PRODUCT_NAME": "Amidst",
         "REGISTER_APP_GROUPS": "YES",

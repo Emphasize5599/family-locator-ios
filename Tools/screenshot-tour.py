@@ -16,6 +16,10 @@ SCENES = ['onboarding', 'map', 'map-many-friends', 'map-folders', 'map-folders-o
           'safety-number', 'timed-share', 'friend-nickname', 'friend-nickname-scroll', 'account', 'settings', 'settings-support', 'settings-nickname', 'notices', 'avatar-crop',
           'blocked-users', 'blocked-empty', 'delete-account', 'store-bridge-south', 'store-bridge-midspan',
           'store-bridge-north', 'store-central-park', 'store-westminster', 'store-griffith-park', 'store-requests']
+SHOWCASE_STEPS = ['map', 'friend', 'folder', 'requests', 'invite', 'timed', 'android']
+SCENES += [f'{location}-{step}' for location in ['store-central-park', 'store-highway'] for step in SHOWCASE_STEPS]
+# App Store gallery panels, rendered in the app (Views/StoreGallery.swift).
+SCENES += [f'store-central-park-gallery-{n}' for n in (1, 2, 3, 9)]  # 9: calibration grid
 
 
 def run(*args, env=None, check=True, timeout=60):

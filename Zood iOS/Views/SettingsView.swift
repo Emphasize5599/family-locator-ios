@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 /// Settings: profile, Live Requests and location permission status, privacy and support links, and the account
 /// (blocked users, log out, delete account).
@@ -6,6 +7,8 @@ struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var notificationStatus = UNAuthorizationStatus.notDetermined
     @AppStorage("amidstAppearance") private var appearance: AmidstAppearance = .system
     private var folderColumns: Int { model.accountPreferences.folderColumns ?? FolderGrid.defaultColumns }
     private var folderRows: Int { model.accountPreferences.folderRows ?? FolderGrid.defaultRows }
@@ -47,6 +50,22 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Location Sharing").settingsHeaderStyle()
+                }
+
+                Section {
+                    Button(notificationStatus == .notDetermined ? "Enable Friend Request Alerts" : "Notification Settings") {
+                        if notificationStatus == .notDetermined {
+                            Task {
+                                _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
+                                await updateNotificationStatus()
+                            }
+                        } else if let url = URL(string: UIApplication.openSettingsURLString) {
+                            openURL(url)
+                        }
+                    }
+                } header: {
+                    SettingsHelpLabel(title: "Notifications", detail: "Amidst can notify you when this iPhone receives a new friend request in the background. Delivery depends on when iOS lets Amidst run.")
+                        .settingsHeaderStyle()
                 }
 
                 Section {
@@ -139,6 +158,11 @@ struct SettingsView: View {
         // A sheet resolves its own color-scheme preference independently of the presenting map.
         .preferredColorScheme(appearance.colorScheme)
         .compatFullHeightSheet()
+        .task(id: scenePhase) { await updateNotificationStatus() }
+    }
+
+    private func updateNotificationStatus() async {
+        notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 
     private var liveRequestsHelp: String {

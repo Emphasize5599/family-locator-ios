@@ -40,7 +40,7 @@ struct MainView: View {
 
     private var showsConnectionNotice: Bool {
         #if DEBUG
-        if ScreenshotTour.scene == "store-central-park-connecting" ||
+        if tourScene == "store-central-park-connecting" ||
             (ScreenshotTour.isEnabled && ProcessInfo.processInfo.environment["ZOOD_TOUR_CONNECTION_NOTICE"] == "1") {
             return true
         }
@@ -58,6 +58,33 @@ struct MainView: View {
     }
 
     private static let screenSpace = "main-screen"
+
+    #if DEBUG
+    /// Debug-only switches for the App Store gallery (see StoreGallery.swift), which embeds live copies of this
+    /// screen so their Liquid Glass renders over the gallery art.
+    struct GalleryOptions {
+        /// The demo scene this copy sets itself up for (who's selected, whether the folder is open).
+        var scene: String
+        var showsMap = true
+        var showsBar = true
+        var showsBottomControls = true
+        /// Raises the bottom map buttons (e.g. when the gallery covers the bar with an enlarged one).
+        var bottomControlsLift: CGFloat = 0
+    }
+    var gallery: GalleryOptions?
+    init(gallery: GalleryOptions? = nil) { self.gallery = gallery }
+    #else
+    init() {}
+    #endif
+
+    /// The demo scene to set up for: a gallery copy's own scene, otherwise the launch scene.
+    private var tourScene: String? {
+        #if DEBUG
+        gallery?.scene ?? ScreenshotTour.scene
+        #else
+        ScreenshotTour.scene
+        #endif
+    }
 
     private enum ActiveSheet: Identifiable, Equatable {
         case addFriend
@@ -78,6 +105,21 @@ struct MainView: View {
                     closeFolder()
                 }, onHeadingChanged: { mapHeading = $0 })
                 .ignoresSafeArea()
+                #if DEBUG
+                .opacity(gallery?.showsMap == false ? 0 : 1)
+                #endif
+                #if DEBUG
+                // Store artwork: ZOOD_TOUR_BACKDROP=<hex> covers the map with one flat colour, so the glass panels
+                // can be photographed on known backgrounds and re-composited over the gallery art.
+                .overlay {
+                    if let hex = ProcessInfo.processInfo.environment["ZOOD_TOUR_BACKDROP"], let rgb = UInt32(hex, radix: 16) {
+                        Color(red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255,
+                              blue: Double(rgb & 0xFF) / 255)
+                            .ignoresSafeArea()
+                            .allowsHitTesting(false)
+                    }
+                }
+                #endif
 
                 controls
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -105,8 +147,15 @@ struct MainView: View {
                     if showsTimedShareButton || (showsConnectionNotice && !hasOpenMapCard) {
                         bottomMapControls
                             .transition(.opacity)
+                            #if DEBUG
+                            .opacity(gallery?.showsBottomControls == false ? 0 : 1)
+                            .offset(y: -(gallery?.bottomControlsLift ?? 0))
+                            #endif
                     }
                     friendsBar
+                        #if DEBUG
+                        .opacity(gallery?.showsBar == false ? 0 : 1)
+                        #endif
                         .zIndex(1)  // the open folder below draws above the friend card
                         // An open folder floats over the map just above the bar, layered on top like the
                         // friend card, so nothing else on screen moves when it opens.
@@ -186,6 +235,8 @@ struct MainView: View {
             Button("OK") { model.safetyError = nil }
         } message: { Text(model.safetyError ?? "") }
         .onAppear { showPendingFriendLink() }
+        .onAppear { showRequestsFromNotification() }
+        .compatOnChange(of: model.openRequestsFromNotification) { _ in showRequestsFromNotification() }
         .compatOnChange(of: model.pendingFriendLink) { _ in showPendingFriendLink() }
         .compatOnChange(of: activeSheet) { sheet in
             if sheet == nil {
@@ -201,19 +252,23 @@ struct MainView: View {
             if ScreenshotTour.isEnabled, let loc = model.friends.first?.location {
                 mapCommand = MapCommand(kind: .focus(latitude: loc.latitude, longitude: loc.longitude))
             }
-            if let scenario = ScreenshotTour.scene.flatMap(StoreTourScene.init(rawValue:)) {
-                if scenario.opensFriend, let friend = model.friends.first { select(friend) }
-                if scenario == .westminster { openFolderID = model.friendFolders.first?.id }
+            if let scene = tourScene, let scenario = StoreTourScene(scene: scene) {
+                let opensFriend = scene.hasPrefix("store-highway-") ? scene.hasSuffix("-friend")
+                    : scenario.opensFriend || scene.hasSuffix("-friend")
+                if opensFriend, let friend = model.friends.first { select(friend) }
+                // Store gallery: the cross-platform panel shows a friend who uses Android.
+                if scene.hasSuffix("-android"), let friend = model.friends.first(where: { $0.device?.platform == .android }) { select(friend) }
+                if scenario == .westminster || scene.hasSuffix("-folder") { openFolderID = model.friendFolders.first?.id }
             }
-            if ["friend", "friend-short-name", "friend-two-line-name", "friend-long-name", "friend-updated", "friend-unsupported", "friend-contact-photo", "friend-nickname"].contains(ScreenshotTour.scene ?? ""), let friend = model.friends.first { select(friend) }
-            if ScreenshotTour.scene == "friend-nickname-scroll", let friend = model.friends.last { select(friend) }
-            if ScreenshotTour.scene?.hasPrefix("map-folders-open") == true { openFolderID = model.friendFolders.first?.id }
-            if ScreenshotTour.scene == "map-folders-open-rename", let folder = model.friendFolders.first {
+            if ["friend", "friend-short-name", "friend-two-line-name", "friend-long-name", "friend-updated", "friend-unsupported", "friend-contact-photo", "friend-nickname"].contains(tourScene ?? ""), let friend = model.friends.first { select(friend) }
+            if tourScene == "friend-nickname-scroll", let friend = model.friends.last { select(friend) }
+            if tourScene?.hasPrefix("map-folders-open") == true { openFolderID = model.friendFolders.first?.id }
+            if tourScene == "map-folders-open-rename", let folder = model.friendFolders.first {
                 beginRename(folder)
                 folderName = "Grandparents and cousins visiting this weekend"
             }
             // Overlapping pins: open a friend from the middle of the stack; their pin should come to the front.
-            if ScreenshotTour.scene == "friend-overlap", let friend = model.friends.first(where: { $0.nickname == "Devon" }) { select(friend) }
+            if tourScene == "friend-overlap", let friend = model.friends.first(where: { $0.nickname == "Devon" }) { select(friend) }
             // Screenshot/UI checks: SIMCTL_CHILD_ZOOD_OPEN_FIRST=1 opens the first friend's card at launch.
             if ProcessInfo.processInfo.environment["ZOOD_OPEN_FIRST"] == "1", let first = model.friends.first { select(first) }
             // End-to-end checks: SIMCTL_CHILD_ZOOD_START_TIMED_SHARE=1 starts a timed share and writes its link to
@@ -234,7 +289,7 @@ struct MainView: View {
         }
         #if DEBUG
         .task(id: selectedFriendID) {
-            guard ScreenshotTour.scene == "friend-nickname-scroll" else { return }
+            guard tourScene == "friend-nickname-scroll" else { return }
             do { try await Task.sleep(nanoseconds: 600_000_000) } catch { return }
             nicknameDraft?.text = "River"
         }
@@ -255,6 +310,12 @@ struct MainView: View {
             }
         }
         .padding(.horizontal, Spacing.large)
+    }
+
+    private func showRequestsFromNotification() {
+        guard model.openRequestsFromNotification else { return }
+        model.openRequestsFromNotification = false
+        activeSheet = .requests
     }
 
     private var connectionNotice: some View {
@@ -409,7 +470,7 @@ struct MainView: View {
         #if DEBUG
         // Tour check: start scrolled partway, so buttons sit under the bar's rounded corners.
         .onAppear {
-            if ScreenshotTour.scene == "map-many-friends", let middle = model.friends.dropFirst(2).first {
+            if tourScene == "map-many-friends", let middle = model.friends.dropFirst(2).first {
                 proxy.scrollTo(middle.id, anchor: .center)
             }
         }

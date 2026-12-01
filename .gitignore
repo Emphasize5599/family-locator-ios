@@ -6,3 +6,6 @@ build/
 
 # Private App Review credentials and local validation state
 .review-private/
+
+# Xcode package cache
+Vendor/Clibsodium/.swiftpm/

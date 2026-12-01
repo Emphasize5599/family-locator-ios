@@ -179,6 +179,7 @@ struct ContentFittedSheet<Content: View>: View {
     var backAction: (() -> Void)?
     @ViewBuilder var content: () -> Content
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.galleryGlass) private var galleryGlass
     /// Measured content height, without any bottom inset.
     @State private var contentHeight: CGFloat = 450
     /// On-screen keyboard height, 0 when hidden.
@@ -232,7 +233,7 @@ struct ContentFittedSheet<Content: View>: View {
                 contentHeight = height
             }
         }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .background((galleryGlass ? Color.clear : Color(.systemGroupedBackground)).ignoresSafeArea())
         .compatFittedDetent(height: sheetHeight, allowsFullHeight: keyboardHeight == 0)
         .task {
             for await note in NotificationCenter.default.notifications(named: UIResponder.keyboardWillShowNotification) {
@@ -280,5 +281,38 @@ private struct LegacyProminentButtonStyle: ButtonStyle {
         }
         .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
         .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.4)
+    }
+}
+
+// MARK: - Card surfaces
+
+private struct GalleryGlassKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Set only by the App Store gallery (Debug builds): sheets drop their grey background and cards use Liquid
+    /// Glass, so screens embedded in the gallery match its glass elements. The app itself never sets it.
+    var galleryGlass: Bool {
+        get { self[GalleryGlassKey.self] }
+        set { self[GalleryGlassKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// The surface of a card in a grouped sheet: the system's grouped card colour, or Liquid Glass in the App Store gallery.
+    func cardSurface<S: Shape>(in shape: S) -> some View {
+        modifier(CardSurface(shape: shape))
+    }
+}
+
+private struct CardSurface<S: Shape>: ViewModifier {
+    let shape: S
+    @Environment(\.galleryGlass) private var galleryGlass
+
+    func body(content: Content) -> some View {
+        if galleryGlass {
+            content.floatingSurface(in: shape)
+        } else {
+            content.background(Color(.secondarySystemGroupedBackground), in: shape)
+        }
     }
 }
