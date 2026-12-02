@@ -115,6 +115,11 @@ def main():
     group = next((g for g in groups if g['attributes']['name'] == name), None)
     if not group:
         sys.exit(f'No TestFlight group named {name!r}')
+    if group['attributes'].get('hasAccessToAllBuilds'):
+        # An internal group with automatic distribution gets every build; Apple refuses manual adds (404).
+        state = asc.get(f'/builds/{build_id}/buildBetaDetail')['data']['attributes']['internalBuildState']
+        print(f'Build {version} ({build}) is in TestFlight; "{name}" gets every build automatically ({state}).')
+        return
     already = {b['id'] for b in asc.get(f"/betaGroups/{group['id']}/relationships/builds", limit=200)['data']}
     if build_id not in already:
         asc.request('POST', f"/betaGroups/{group['id']}/relationships/builds",
