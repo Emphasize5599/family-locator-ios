@@ -9,3 +9,7 @@ build/
 
 # Xcode package cache
 Vendor/Clibsodium/.swiftpm/
+
+# Push relay: real server config and data (keys, SQLite, logs) never go in git
+Relay/config.php
+Relay/data/
