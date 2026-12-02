@@ -9,8 +9,15 @@ struct TimedShareView: View {
     @State private var copied = false
     @State private var errorMessage: String?
     @State private var confirmingStop = false
+    @State private var editingEnd: Bool
+    private let initialPickerMode: ShareEndPicker.Mode
 
     private var isRunning: Bool { model.timedShare != nil }
+
+    init(showsPicker: Bool = false, pickerMode: ShareEndPicker.Mode = .endTime) {
+        _editingEnd = State(initialValue: showsPicker)
+        initialPickerMode = pickerMode
+    }
 
     var body: some View {
         // Shared sheet chrome (title, Done, measured height), like Pending Requests.
@@ -31,35 +38,50 @@ struct TimedShareView: View {
                     .padding(Spacing.large)
                     .cardSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                    countdown
-
-                    HStack(spacing: Spacing.medium) {
-                        Button {
-                            copyLink()
-                        } label: {
-                            Label(copied ? "Copied" : "Copy Link", systemImage: copied ? "checkmark" : "doc.on.doc")
-                                .frame(maxWidth: .infinity)
+                    VStack(spacing: Spacing.small) {
+                        countdown
+                        if editingEnd, let share = model.timedShare {
+                            ShareEndPicker(end: share.expiresAt, mode: initialPickerMode, allowsDuration: true,
+                                           onCancel: closeEndPicker) { end in
+                                model.setTimedShareEnd(end)
+                                closeEndPicker()
+                            }
+                            .sharePickerCallout(pointerOffset: 32)
                         }
-                        .buttonStyle(.bordered)
-                        .tint(.zoodBlueDark)
-
-                        Button {
-                            showingShareSheet = true
-                        } label: {
-                            Label("Share Link", systemImage: "square.and.arrow.up")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .prominentActionStyle(tint: .zoodBlue)
                     }
-                    .controlSize(.large)
-                    .disabled(!isRunning)
 
-                    footer
+                    if !editingEnd || !isRunning {
+                        HStack(spacing: Spacing.medium) {
+                            Button {
+                                copyLink()
+                            } label: {
+                                Label(copied ? "Copied" : "Copy Link", systemImage: copied ? "checkmark" : "doc.on.doc")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(.zoodBlueDark)
+
+                            Button {
+                                showingShareSheet = true
+                            } label: {
+                                Label("Share Link", systemImage: "square.and.arrow.up")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .prominentActionStyle(tint: .zoodBlue)
+                        }
+                        .controlSize(.large)
+                        .disabled(!isRunning)
+
+                        footer
+                    }
                 }
                 .frame(maxWidth: .infinity)
         }
         .sheet(isPresented: $showingShareSheet) {
             if let url = model.timedShareURL { ActivityView(items: [url]) }
+        }
+        .compatOnChange(of: isRunning) { running in
+            if !running { editingEnd = false }
         }
         .alert("Stop timed sharing?", isPresented: $confirmingStop) {
             Button("Cancel", role: .cancel) {}
@@ -87,10 +109,17 @@ struct TimedShareView: View {
                         .stroke(Color.zoodBlue, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .animation(.linear(duration: 1), value: fraction)
-                    VStack(spacing: Spacing.hairline) {
-                        Text(TimedShare.shortLabel(remaining))
-                            .font(.system(.largeTitle, design: .rounded).weight(.semibold))
-                            .monospacedDigit()
+                    VStack(spacing: 0) {
+                        HStack(spacing: 2) {
+                            Text(TimedShare.shortLabel(remaining))
+                                .font(.system(.largeTitle, design: .rounded).weight(.semibold))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.65)
+                                .accessibilityLabel(share == nil ? Text("Timed sharing is off")
+                                                               : Text("\(TimedShare.shortLabel(remaining)) left"))
+                            if share != nil { endTimeButton }
+                        }
                         if let share {
                             Text("Ends \(share.expiresAt.formatted(date: .omitted, time: .shortened))")
                                 .font(.caption)
@@ -99,13 +128,32 @@ struct TimedShareView: View {
                     }
                 }
                 .frame(width: 150, height: 150)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(share == nil ? Text("Timed sharing is off")
-                                                 : Text("\(TimedShare.shortLabel(remaining)) left"))
                 adjustButton("plus", label: "More time") { model.adjustTimedShare(longer: true) }
             }
             .opacity(isRunning ? 1 : 0.45)
         }
+    }
+
+    private var endTimeButton: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.22)) { editingEnd.toggle() }
+        } label: {
+            Image(systemName: "chevron.down")
+                .font(.caption.weight(.semibold))
+                .rotationEffect(.degrees(editingEnd ? 180 : 0))
+                .foregroundStyle(Color.zoodBlueDark)
+                .frame(width: 26, height: 26)
+                .background(.quaternary, in: Circle())
+                .frame(width: 42, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Edit timed sharing")
+        .accessibilityValue(editingEnd ? Text("Expanded") : Text("Collapsed"))
+    }
+
+    private func closeEndPicker() {
+        withAnimation(.easeInOut(duration: 0.22)) { editingEnd = false }
     }
 
     private func adjustButton(_ symbol: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
@@ -173,6 +221,192 @@ struct TimedShareView: View {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             withAnimation { copied = false }
         }
+    }
+}
+
+struct TemporaryFriendShareEditor: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let friend: Friend
+
+    @State private var end: Date?
+    @State private var retentionUntil: Date
+    @State private var choosingEnd = false
+    @State private var error: String?
+    @State private var isSending = false
+
+    init(friend: Friend, initialEnd: Date? = nil) {
+        self.friend = friend
+        _end = State(initialValue: initialEnd)
+        _retentionUntil = State(initialValue: (initialEnd ?? .now).addingTimeInterval(86_400))
+    }
+
+    var body: some View {
+        ContentFittedSheet(title: "Share Temporarily", showsFilledDoneButton: false) {
+            VStack(alignment: .leading, spacing: Spacing.medium) {
+                Text("Share live location with \(friend.displayName).")
+                    .font(.subheadline)
+                HStack {
+                    Text("Live updates until")
+                    Spacer(minLength: Spacing.small)
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.22)) { choosingEnd.toggle() }
+                    } label: {
+                        if let end {
+                            Text(end, format: .dateTime.month(.abbreviated).day().hour().minute())
+                        } else {
+                            Text("Choose")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Choose when live updates end")
+                }
+                if choosingEnd {
+                    ShareEndPicker(end: end ?? Date().addingTimeInterval(1800), allowsDuration: false,
+                                   onCancel: { choosingEnd = false }) { newEnd in
+                        let retention = end.map { max(0, retentionUntil.timeIntervalSince($0)) } ?? 86_400
+                        withAnimation(.easeInOut(duration: 0.22)) {
+                            end = newEnd
+                            retentionUntil = newEnd.addingTimeInterval(retention)
+                            choosingEnd = false
+                        }
+                    }
+                    .sharePickerCallout(pointerOffset: 0, alignment: .topTrailing)
+                }
+                if let end, !choosingEnd {
+                    DatePicker("Last location visible until", selection: $retentionUntil, in: end...,
+                               displayedComponents: [.date, .hourAndMinute])
+                }
+                if let error { Text(error).foregroundStyle(Color.zoodRed) }
+                Button("Start Sharing") {
+                    guard let end else { return }
+                    isSending = true
+                    Task {
+                        defer { isSending = false }
+                        do {
+                            try await model.startTemporaryShare(with: friend, until: end, retainFor: retentionUntil.timeIntervalSince(end))
+                            dismiss()
+                        } catch {
+                            self.error = error.localizedDescription
+                        }
+                    }
+                }
+                .prominentActionStyle(tint: .zoodBlue)
+                .disabled(isSending || choosingEnd || end.map { $0 <= Date() || retentionUntil < $0 } != false)
+            }
+        }
+    }
+}
+
+/// The wheels edit a draft. Live sharing changes only after Save.
+struct ShareEndPicker: View {
+    enum Mode: Hashable { case endTime, duration }
+
+    @State private var mode: Mode
+    @State private var end: Date
+    @State private var hours: Int
+    @State private var minutes: Int
+    private let earliest: Date
+    private let allowsDuration: Bool
+    let onCancel: () -> Void
+    let onSave: (Date) -> Void
+
+    init(end: Date, mode: Mode = .endTime, allowsDuration: Bool,
+         onCancel: @escaping () -> Void, onSave: @escaping (Date) -> Void) {
+        let now = Date()
+        let earliest = Date(timeIntervalSince1970: (floor(now.timeIntervalSince1970 / 60) + 1) * 60)
+        self.earliest = earliest
+        self.allowsDuration = allowsDuration
+        self.onCancel = onCancel
+        _mode = State(initialValue: mode)
+        _end = State(initialValue: max(end, earliest))
+        let durationMinutes = max(1, Int(ceil(end.timeIntervalSince(now) / 60)))
+        _hours = State(initialValue: durationMinutes / 60)
+        _minutes = State(initialValue: durationMinutes % 60)
+        self.onSave = onSave
+    }
+
+    private var duration: TimeInterval { TimeInterval(hours * 3600 + minutes * 60) }
+
+    var body: some View {
+        VStack(spacing: Spacing.medium) {
+            if allowsDuration {
+                Picker("Adjust sharing time", selection: $mode) {
+                    Text("End Time").tag(Mode.endTime)
+                    Text("Duration").tag(Mode.duration)
+                }
+                .pickerStyle(.segmented)
+                .compatOnChange(of: mode) { newMode in
+                    if newMode == .endTime {
+                        end = max(earliest, Date().addingTimeInterval(duration))
+                    } else {
+                        let total = max(1, Int(ceil(end.timeIntervalSinceNow / 60)))
+                        hours = total / 60
+                        minutes = total % 60
+                    }
+                }
+            }
+            Group {
+                if mode == .endTime {
+                    DatePicker("Share until", selection: $end, in: earliest..., displayedComponents: [.date, .hourAndMinute])
+                        .datePickerStyle(.wheel)
+                        .labelsHidden()
+                        .accessibilityLabel("Share until")
+                } else {
+                    HStack(spacing: 0) {
+                        Picker("Hours", selection: $hours) {
+                            ForEach(0...max(24, hours), id: \.self) { Text("\($0) hr").tag($0) }
+                        }
+                        Picker("Minutes", selection: $minutes) {
+                            ForEach(0..<60, id: \.self) { Text("\($0) min").tag($0) }
+                        }
+                    }
+                    .pickerStyle(.wheel)
+                }
+            }
+            .frame(height: 172)
+            .clipped()
+
+            HStack(spacing: Spacing.medium) {
+                Button(action: onCancel) {
+                    Text("Cancel")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(.zoodBlueDark)
+
+                Button {
+                    onSave(mode == .endTime ? end : Date().addingTimeInterval(duration))
+                } label: {
+                    Text("Save")
+                        .frame(maxWidth: .infinity)
+                }
+                .prominentActionStyle(tint: .zoodGreen)
+                .disabled(mode == .endTime ? end <= Date() : duration == 0)
+            }
+            .controlSize(.large)
+        }
+        .padding(Spacing.large)
+        .frame(maxWidth: 420)
+    }
+}
+
+private extension View {
+    func sharePickerCallout(pointerOffset: CGFloat, alignment: Alignment = .top) -> some View {
+        let background = Color(.secondarySystemGroupedBackground)
+        return self
+            .background(background, in: RoundedRectangle(cornerRadius: 22))
+            .overlay(alignment: alignment) {
+                Image(systemName: "triangle.fill")
+                    .font(.system(size: 17))
+                    .foregroundStyle(background)
+                    .padding(.trailing, alignment == .topTrailing ? 24 : 0)
+                    .offset(x: pointerOffset, y: -10)
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: .black.opacity(0.14), radius: 12, y: 4)
+            .padding(.top, 7)
     }
 }
 

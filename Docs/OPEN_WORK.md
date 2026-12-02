@@ -9,6 +9,8 @@ Things decided or requested but not built yet. Add to this list rather than scat
 
 ## Features
 
+- **Group “I’m here” check-in.** Send a one-tap check-in notification to the entire shared group after shared groups ship.
+
 - **Shared groups and place alerts (geofences).** Designed in [GROUPS_PLACES_LAUNCH.md](GROUPS_PLACES_LAUNCH.md) and [CLIENT_EVENTS.md](CLIENT_EVENTS.md); not built.
 - **Push relay** for friend-request alerts and waking iPhones for location requests (APNs Location Push Service Extension; FCM for the Play build only). Planned on the Sectorlink cPanel host under `amidst.sanzone.net`.
 - **Universal Links / App Links** on `amidst.sanzone.net` (`apple-app-site-association`, `assetlinks.json`), replacing the GitHub Pages landing page.

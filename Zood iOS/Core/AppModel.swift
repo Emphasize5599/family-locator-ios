@@ -4,6 +4,7 @@ import CoreLocation
 import Foundation
 import ImageIO
 import UIKit
+import UserNotifications
 
 /// Requester-side status of a "request location update" for one friend.
 enum UpdateRequestStatus: Equatable {
@@ -91,6 +92,12 @@ final class AppModel: ObservableObject {
     }
     private var inviteRedemptions: [Data: InviteRedemption] = [:]
     private var blockRemovalSends: [Data: Task<Void, Error>] = [:]
+    @Published var lowBatteryAlerts = UserDefaults.standard.bool(forKey: "lowBatteryAlerts") {
+        didSet { UserDefaults.standard.set(lowBatteryAlerts, forKey: "lowBatteryAlerts") }
+    }
+    private var lastAdvertisedLocationEnabled: Bool?
+    private var temporaryShareExpiry: Task<Void, Never>?
+    private var pendingTemporaryChanges: Set<Data> = []
     private var timedShareExpiry: Task<Void, Never>?
 
     let location = LocationService()
@@ -195,7 +202,10 @@ final class AppModel: ObservableObject {
         location.onStateChange = { [weak self] in
             self?.objectWillChange.send()
             Task { await self?.restoreLinkedContactPhotos() }
-            Task { await self?.shareCurrentLocation() }
+            Task {
+                await self?.publishLocationPermission()
+                await self?.shareCurrentLocation()
+            }
         }
         if phase == .signedIn {
             // Contact links are kept outside LocalData (device-only), so attach them once the model exists.
@@ -218,6 +228,18 @@ final class AppModel: ObservableObject {
         safety = SafetyState()
         timedShare = nil
         var fixture = ScreenshotTour.friend
+        if scene.hasPrefix("friend-temporary-share") {
+            fixture.sendingBoxID = nil
+        }
+        if scene == "sharing-overview" {
+            timedShare = TimedShare(keyPair: ScreenshotTour.credentials.keyPair, boxID: Data(repeating: 0, count: 16),
+                                   expiresAt: Date().addingTimeInterval(1800), countdownStart: Date())
+        }
+        if scene == "friend-status" {
+            fixture.location?.time = Date().addingTimeInterval(-5 * 60)
+            fixture.location?.batteryLevel = 14
+            fixture.device?.locationEnabled = false
+        }
         if scene == "friend-short-name" {
             fixture.nickname = "Dad"
         }
@@ -251,7 +273,7 @@ final class AppModel: ObservableObject {
         if let scenario = StoreTourScene(scene: scene) {
             let galleryPanel = StoreGalleryView(scene: scene)?.panel
             let showsPrivacyCards = galleryPanel == 3 || galleryPanel == 9
-            if scene.hasSuffix("-timed") || showsPrivacyCards || scene == StoreSearchArtwork.scene {
+            if ["-timed", "-wheel", "-duration"].contains(where: scene.hasSuffix) || showsPrivacyCards || scene == StoreSearchArtwork.scene {
                 // Store screenshot: mid-countdown, with a bit under two-thirds of the time left, so the ring reads
                 // as a running timer rather than one that just started.
                 let started = Date.now.addingTimeInterval(-11 * 60)
@@ -336,7 +358,7 @@ final class AppModel: ObservableObject {
     var api: OscarAPI { OscarAPI(accessToken: credentials?.accessToken) }
 
     var friends: [Friend] {
-        local.friends.values.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+        local.friends.values.map { $0.forDisplay() }.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
     }
 
     /// The live flag we advertise. Only true if the setting is on *and* iOS will actually let us stay alive.
@@ -542,6 +564,9 @@ final class AppModel: ObservableObject {
         lastProbe = [:]
         unavailableUntil = [:]
         processedMessageIDs = []
+        temporaryShareExpiry?.cancel()
+        pendingTemporaryChanges.removeAll()
+        lastAdvertisedLocationEnabled = nil
         phase = .signedOut
     }
 
@@ -561,7 +586,9 @@ final class AppModel: ObservableObject {
         self.socket = socket
         for friend in local.friends.values {
             if let box = friend.receivingBoxID { socket.watch(box) }
+            if let share = friend.incomingTemporaryShare, share.isLive() { socket.watch(share.box) }
         }
+        scheduleTemporaryShareExpiry()
         socket.start()
         startInboxPolling()
         location.startBaseline()
@@ -729,6 +756,7 @@ final class AppModel: ObservableObject {
         for friend in friends {
             guard !Task.isCancelled, credentials?.accessToken == token else { return false }
             if let box = friend.receivingBoxID { await fetchPackage(from: friend.user, box: box) }
+            if let share = friend.incomingTemporaryShare, share.canShow() { await fetchPackage(from: friend.user, box: share.box) }
         }
         return inboxSucceeded && !Task.isCancelled && credentials?.accessToken == token
     }
@@ -736,8 +764,10 @@ final class AppModel: ObservableObject {
     /// Catch up on both inbox messages and friends' last published locations.
     func refresh() async {
         guard !ScreenshotTour.isEnabled, let token = credentials?.accessToken else { return }
+        scheduleTemporaryShareExpiry()
         _ = await syncInbox()
         await flushBlockRemovals()
+        await publishLocationPermission()
         guard credentials?.accessToken == token else { return }
         // A previous build may already have consumed the grant and put it in Pending Requests.
         for request in safety.visibleRequests where request.includesLocation {
@@ -747,13 +777,11 @@ final class AppModel: ObservableObject {
                 catch { safetyError = error.localizedDescription }
             }
         }
+        await resendTemporaryStops()
         for friend in local.friends.values {
-            guard let box = friend.receivingBoxID,
-                  let pkg = try? await api.pickUpPackage(boxID: box) else { continue }
             guard credentials?.accessToken == token else { return }
-            if local.friends[friend.id]?.receivingBoxID == box {
-                await processPackage(pkg, from: friend.user)
-            }
+            if let box = friend.receivingBoxID { await fetchPackage(from: friend.user, box: box) }
+            if let share = friend.incomingTemporaryShare, share.canShow() { await fetchPackage(from: friend.user, box: share.box) }
         }
     }
 
@@ -767,8 +795,10 @@ final class AppModel: ObservableObject {
         case .disconnected:
             isConnected = false
         case .package(let boxID, let pkg):
-            guard let friend = local.friends.values.first(where: { $0.receivingBoxID == boxID }) else { return }
-            Task { await processPackage(pkg, from: friend.user) }
+            guard let friend = local.friends.values.first(where: {
+                $0.receivingBoxID == boxID || $0.incomingTemporaryShare?.box == boxID
+            }) else { return }
+            Task { await processPackage(pkg, from: friend.user, box: boxID) }
         case .message(let message):
             if message.id > 0 {
                 inboxChanged = true
@@ -826,19 +856,30 @@ final class AppModel: ObservableObject {
     private func fetchPackage(from user: ZoodUser, box: Data) async {
         guard let token = credentials?.accessToken,
               let package = try? await api.pickUpPackage(boxID: box),
-              credentials?.accessToken == token,
-              local.friends[user.userID]?.receivingBoxID == box else { return }
-        await processPackage(package, from: user)
+              credentials?.accessToken == token else { return }
+        await processPackage(package, from: user, box: box)
     }
 
     /// Decrypts a friend's dropped package and applies it. Anything that doesn't decrypt or validate is ignored.
-    private func processPackage(_ pkg: EncryptedData, from user: ZoodUser) async {
+    private func processPackage(_ pkg: EncryptedData, from user: ZoodUser, box: Data) async {
         guard let credentials,
               let plain = try? Crypto.boxOpen(pkg.cipherText, nonce: pkg.nonce, senderPublicKey: user.publicKey,
                                               receiverSecretKey: credentials.keyPair.secretKey),
               let comm = try? ZoodJSON.decoder.decode(UserComm.self, from: plain),
-              comm.isValid else { return }
-        try? await handle(comm, from: user)
+              comm.isValid, comm.type == .locationInfo,
+              let friend = local.friends[user.userID], safety.blocked[user.userID] == nil else { return }
+        if friend.receivingBoxID == box {
+            try? await handle(comm, from: user)
+        } else if let share = friend.incomingTemporaryShare, share.box == box, share.canShow(),
+                  let lat = comm.latitude, let lng = comm.longitude, let time = comm.time {
+            let date = Date(timeIntervalSince1970: Double(time) / 1000)
+            guard date >= share.startsAt, date < share.endsAt, date <= Date().addingTimeInterval(60),
+                  friend.temporaryLocation.map({ date > $0.time }) ?? true else { return }
+            updateFriend(user.userID) {
+                $0.temporaryLocation = FriendLocation(latitude: lat, longitude: lng, time: date,
+                                                       accuracy: comm.accuracy.map(Double.init))
+            }
+        }
     }
 
     /// Applies one decrypted message from another user. Messages from blocked people are dropped (except a
@@ -858,10 +899,34 @@ final class AppModel: ObservableObject {
             scheduleBackup()
         }
         switch comm.type {
+        case .temporarySharingGrant:
+            guard let friend = local.friends[user.userID], let box = comm.dropBox,
+                  let time = comm.time, let end = comm.temporaryEndsAt, let until = comm.temporaryVisibleUntil else { return }
+            let start = Date(timeIntervalSince1970: Double(time) / 1000)
+            let share = TemporaryFriendShare(box: box, startsAt: start, endsAt: Date(timeIntervalSince1970: Double(end) / 1000),
+                                             visibleUntil: Date(timeIntervalSince1970: Double(until) / 1000))
+            guard share.canShow(), start < Date().addingTimeInterval(60),
+                  friend.incomingTemporaryShare.map({ start > $0.startsAt }) ?? true else { return }
+            updateFriend(friend.id) { $0.incomingTemporaryShare = share; $0.temporaryLocation = nil }
+            if share.isLive() { socket?.watch(box) }
+            scheduleTemporaryShareExpiry()
+            await fetchPackage(from: user, box: box)
+        case .temporarySharingStop:
+            guard let box = comm.dropBox, let time = comm.time, let friend = local.friends[user.userID] else { return }
+            let date = Date(timeIntervalSince1970: Double(time) / 1000)
+            guard date < Date().addingTimeInterval(60),
+                  friend.incomingTemporaryShare.map({ $0.box == box || date > $0.startsAt }) ?? true else { return }
+            updateFriend(friend.id) {
+                $0.incomingTemporaryShare = TemporaryFriendShare(box: box, startsAt: date, endsAt: date,
+                                                                visibleUntil: date, stopped: true)
+                $0.temporaryLocation = nil
+            }
+            scheduleTemporaryShareExpiry()
         case .nicknameUpdate:
             break
         case .locationInfo:
             guard local.friends[user.userID]?.theyShare == true else { return }
+            let previous = local.friends[user.userID]?.location
             var completedRefresh = false
             if let friend = local.friends[user.userID], let status = requestStatuses[user.userID] {
                 let time = Date(timeIntervalSince1970: Double(comm.time ?? 0) / 1000)
@@ -884,6 +949,17 @@ final class AppModel: ObservableObject {
                 }
                 friend.location = incoming
                 Self.recordDevice(from: comm, into: &friend, reportedAt: min(newTime, Date()))
+            }
+            if lowBatteryAlerts, !isForeground, !ScreenshotTour.isEnabled,
+               let fix = local.friends[user.userID]?.location,
+               fix.time != previous?.time, fix.isRecent(), fix.isLowBattery,
+               let previous, previous.batteryLevel.map({ (0...100).contains($0) }) == true,
+               !previous.isLowBattery {
+                let notification = UNMutableNotificationContent()
+                notification.title = String(localized: "Low battery")
+                notification.body = String(localized: "A friend’s phone is low on battery. Open Amidst to see more.")
+                try? await UNUserNotificationCenter.current().add(UNNotificationRequest(
+                    identifier: "low-battery-" + user.userID.base64EncodedString(), content: notification, trigger: nil))
             }
             if let friend = local.friends[user.userID], friend.device?.liveRequests == false {
                 Task { await refreshDeviceStatusIfNeeded(friend) }
@@ -976,10 +1052,12 @@ final class AppModel: ObservableObject {
             var reply = UserComm(type: .deviceStatus)
             reply.platform = .ios
             reply.liveRequests = advertisesLiveRequests
+            reply.locationEnabled = location.hasAnyPermission
             try? await send(reply, to: user, urgent: true, transient: true)
         case .deviceStatus:
             guard local.friends[user.userID]?.theyShare == true else { return }
             updateFriend(user.userID) { Self.recordDevice(from: comm, into: &$0) }
+            guard comm.liveRequests != nil else { return }
             probingDevices.remove(user.userID)
             if comm.liveRequests == false {
                 let expiration = Date().addingTimeInterval(30)
@@ -1043,18 +1121,20 @@ final class AppModel: ObservableObject {
     /// True when a message reports a different platform or Live Requests setting than we have on record, which must
     /// update the friend card even if the location itself didn't move.
     private static func deviceChanged(_ comm: UserComm, _ friend: Friend) -> Bool {
-        guard comm.platform != nil || comm.liveRequests != nil else { return false }
+        guard comm.platform != nil || comm.liveRequests != nil || comm.locationEnabled != nil else { return false }
         return comm.platform.map { $0 != friend.device?.platform } == true
             || comm.liveRequests.map { $0 != friend.device?.liveRequests } == true
+            || comm.locationEnabled.map { $0 != friend.device?.locationEnabled } == true
     }
 
     /// Remembers a friend's platform and Live Requests setting, ignoring reports older than what we already know.
     private static func recordDevice(from comm: UserComm, into friend: inout Friend, reportedAt: Date = Date()) {
-        guard comm.platform != nil || comm.liveRequests != nil,
+        guard comm.platform != nil || comm.liveRequests != nil || comm.locationEnabled != nil,
               friend.device.map({ reportedAt >= $0.reportedAt }) ?? true else { return }
         friend.device = FriendDevice(platform: comm.platform ?? friend.device?.platform,
                                      liveRequests: comm.liveRequests ?? friend.device?.liveRequests,
-                                     reportedAt: reportedAt)
+                                     reportedAt: reportedAt,
+                                     locationEnabled: comm.locationEnabled ?? friend.device?.locationEnabled)
     }
 
     /// Answers a friend's "request location update". Same contract as george's handleLocationUpdateRequest.
@@ -1087,6 +1167,25 @@ final class AppModel: ObservableObject {
         try await send(comm, to: user, urgent: true, transient: true)
     }
 
+    /// Publish an explicit permission change to existing recipients without attaching coordinates.
+    private func publishLocationPermission() async {
+        guard !ScreenshotTour.isEnabled, let token = credentials?.accessToken,
+              location.authorization != .notDetermined else { return }
+        let enabled = location.hasAnyPermission
+        guard enabled != lastAdvertisedLocationEnabled else { return }
+        lastAdvertisedLocationEnabled = enabled
+        var status = UserComm(type: .deviceStatus)
+        status.locationEnabled = enabled
+        for friend in local.friends.values where friend.weShare {
+            guard credentials?.accessToken == token, lastAdvertisedLocationEnabled == enabled else { return }
+            guard local.friends[friend.id]?.weShare == true else { continue }
+            do { try await send(status, to: friend.user, urgent: false, transient: false) }
+            catch {
+                if lastAdvertisedLocationEnabled == enabled { lastAdvertisedLocationEnabled = nil }
+            }
+        }
+    }
+
     // MARK: - Outgoing
 
     /// Encrypts a message for one user and posts it to their inbox. Always includes our shared nickname so friends
@@ -1114,6 +1213,7 @@ final class AppModel: ObservableObject {
     func upload(location loc: CLLocation, requestedBy requester: Data? = nil) async -> Bool {
         guard let credentials else { return false }
         var comm = UserComm(type: .locationInfo)
+        comm.locationEnabled = true
         comm.latitude = loc.coordinate.latitude
         comm.longitude = loc.coordinate.longitude
         comm.time = Int64(loc.timestamp.timeIntervalSince1970 * 1000)
@@ -1133,10 +1233,14 @@ final class AppModel: ObservableObject {
 
         var packages: [Data: EncryptedData] = [:]
         for friend in local.friends.values {
-            guard let box = friend.sendingBoxID,
+            guard friend.weShare || friend.outgoingTemporaryShare?.isLive() == true,
                   let pkg = try? Crypto.box(json, receiverPublicKey: friend.user.publicKey,
                                             senderSecretKey: credentials.keyPair.secretKey) else { continue }
-            packages[box] = pkg
+            if let box = friend.sendingBoxID { packages[box] = pkg }
+            if let share = friend.outgoingTemporaryShare, share.isLive(),
+               loc.timestamp >= share.startsAt, loc.timestamp < share.endsAt {
+                packages[share.box] = pkg
+            }
         }
         // Timed share: the same location, boxed to the throwaway key whose secret half is in the link.
         if let share = timedShare {
@@ -1169,6 +1273,104 @@ final class AppModel: ObservableObject {
         if let loc = location.lastLocation { await upload(location: loc) }
     }
 
+    // MARK: - Temporary sharing with friends
+
+    func startTemporaryShare(with friend: Friend, until end: Date, retainFor retention: TimeInterval) async throws {
+        let now = Date()
+        guard let token = credentials?.accessToken, let current = local.friends[friend.id], !current.weShare,
+              current.outgoingTemporaryShare == nil, location.hasAnyPermission, end > now, retention >= 0,
+              !pendingTemporaryChanges.contains(friend.id) else {
+            throw TemporaryShareError.unavailable
+        }
+        pendingTemporaryChanges.insert(friend.id)
+        defer { pendingTemporaryChanges.remove(friend.id) }
+        let share = TemporaryFriendShare(box: Crypto.randomBytes(ZoodConstants.dropBoxIDLength), startsAt: now,
+                                         endsAt: end, visibleUntil: end.addingTimeInterval(retention))
+        var grant = UserComm(type: .temporarySharingGrant)
+        grant.dropBox = share.box
+        grant.time = Self.milliseconds(now)
+        grant.temporaryEndsAt = Self.milliseconds(end)
+        grant.temporaryVisibleUntil = Self.milliseconds(share.visibleUntil)
+        try await send(grant, to: friend.user, urgent: true, transient: false)
+        guard credentials?.accessToken == token else { return }
+        guard let current = local.friends[friend.id], !current.weShare, safety.blocked[friend.id] == nil else {
+            await sendTemporaryStop(share, to: friend.user)
+            throw TemporaryShareError.unavailable
+        }
+        updateFriend(friend.id) { $0.outgoingTemporaryShare = share }
+        scheduleTemporaryShareExpiry()
+        if let fix = await location.freshFix() { await upload(location: fix) }
+    }
+
+    func stopTemporaryShare(with friend: Friend) async {
+        guard let share = local.friends[friend.id]?.outgoingTemporaryShare else { return }
+        updateFriend(friend.id) { $0.outgoingTemporaryShare?.stopped = true }
+        await sendTemporaryStop(share, to: friend.user)
+        scheduleTemporaryShareExpiry()
+    }
+
+    private func resendTemporaryStops() async {
+        for friend in local.friends.values {
+            if let share = friend.outgoingTemporaryShare, share.stopped {
+                await sendTemporaryStop(share, to: friend.user)
+            }
+        }
+    }
+
+    private func sendTemporaryStop(_ share: TemporaryFriendShare, to user: ZoodUser) async {
+        guard let token = credentials?.accessToken else { return }
+        var message = UserComm(type: .temporarySharingStop)
+        message.dropBox = share.box
+        message.time = Self.milliseconds(share.startsAt)
+        do {
+            try await send(message, to: user, urgent: true, transient: false)
+            guard credentials?.accessToken == token, local.friends[user.id]?.outgoingTemporaryShare?.box == share.box else { return }
+            updateFriend(user.id) { $0.outgoingTemporaryShare = nil }
+        } catch {
+            // No further fixes are published. Retry the recipient-side revocation on the next refresh.
+        }
+    }
+
+    private func updateTimedLocationTracking() {
+        location.setTimedSharing(timedShare != nil || local.friends.values.contains { $0.outgoingTemporaryShare?.isLive() == true })
+    }
+
+    private func scheduleTemporaryShareExpiry() {
+        temporaryShareExpiry?.cancel()
+        updateTimedLocationTracking()
+        let now = Date()
+        var boundaries: [Date] = []
+        for friend in local.friends.values {
+            if let share = friend.incomingTemporaryShare, !share.stopped {
+                if share.visibleUntil <= now { updateFriend(friend.id) { $0.temporaryLocation = nil } }
+                boundaries.append(contentsOf: [share.endsAt, share.visibleUntil])
+            }
+            if let share = friend.outgoingTemporaryShare, !share.stopped {
+                if share.visibleUntil <= now { updateFriend(friend.id) { $0.outgoingTemporaryShare = nil } }
+                boundaries.append(contentsOf: [share.endsAt, share.visibleUntil])
+            }
+        }
+        guard let next = boundaries.filter({ $0 > now }).min() else { return }
+        temporaryShareExpiry = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: UInt64(min(next.timeIntervalSince(now), 86_400) * 1_000_000_000)) }
+            catch { return }
+            guard let self else { return }
+            self.objectWillChange.send()
+            self.scheduleTemporaryShareExpiry()
+        }
+    }
+
+    private static func milliseconds(_ date: Date) -> Int64 {
+        Int64(date.timeIntervalSince1970 * 1000)
+    }
+
+    enum TemporaryShareError: LocalizedError {
+        case unavailable
+        var errorDescription: String? {
+            String(localized: "This friend already has access, or location access is unavailable.")
+        }
+    }
+
     // MARK: - Timed share
 
     /// Link to give someone who doesn't have the app. Only valid while a share is running.
@@ -1197,7 +1399,7 @@ final class AppModel: ObservableObject {
         timedShareExpiry = nil
         TimedShareStore.delete()
         timedShare = nil
-        location.setTimedSharing(false)
+        updateTimedLocationTracking()
     }
 
     /// + / − buttons, with Android's step sizes. − at 1 minute or less turns the share off.
@@ -1217,15 +1419,25 @@ final class AppModel: ObservableObject {
         activate(updated)
     }
 
+    func setTimedShareEnd(_ end: Date) {
+        guard var share = timedShare, !share.isExpired, end > Date() else { return }
+        share.expiresAt = end
+        share.countdownStart = Date()
+        TimedShareStore.save(share)
+        activate(share)
+    }
+
     /// Starts tracking a timed share and schedules it to stop on time.
     private func activate(_ share: TimedShare) {
         timedShare = share
-        location.setTimedSharing(true)
+        updateTimedLocationTracking()
         // Stop on time. If the app is suspended past this, the next upload notices it's expired and stops then.
         timedShareExpiry?.cancel()
         timedShareExpiry = Task { [weak self] in
-            let wait = share.remaining()
-            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            while !Task.isCancelled, !share.isExpired {
+                do { try await Task.sleep(nanoseconds: UInt64(min(share.remaining(), 86_400) * 1_000_000_000)) }
+                catch { return }
+            }
             guard !Task.isCancelled, let self, self.timedShare == share else { return }
             self.stopTimedShare()
         }
@@ -1450,6 +1662,8 @@ final class AppModel: ObservableObject {
     func startSharing(with user: ZoodUser, requiresExistingFriend: Bool = false) async throws {
         guard user.userID != credentials?.userID else { throw FriendError.cantAddSelf }
         guard safety.blocked[user.userID] == nil else { throw FriendError.blocked }
+        guard !pendingTemporaryChanges.contains(user.userID),
+              local.friends[user.userID]?.outgoingTemporaryShare?.canShow() != true else { throw TemporaryShareError.unavailable }
         // Re-send the existing box if we already have one, exactly like FriendshipManager does.
         let access = credentials?.accessToken
         let box = local.friends[user.userID]?.sendingBoxID ?? Crypto.randomBytes(ZoodConstants.dropBoxIDLength)

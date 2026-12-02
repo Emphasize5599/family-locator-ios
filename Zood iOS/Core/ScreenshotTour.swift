@@ -189,6 +189,7 @@ private struct ScreenshotTourSceneView: View {
     var body: some View {
         ZStack {
             if scene == "onboarding" { WelcomeTourView() }
+            else if scene == "sharing-overview" { CompatNavigationStack { SharingOverview() } }
             else if scene == StoreSearchArtwork.scene { StoreSearchArtwork().id(request.token) }
             else if let gallery = StoreGalleryView(scene: scene) { gallery.id(request.token) }
             else { MainView().id(request.token) }
@@ -203,8 +204,8 @@ private struct ScreenshotTourSceneView: View {
             showingSheet = false
             sheetAppeared = false
             do { try await Task.sleep(nanoseconds: 450_000_000) } catch { return }
-            let needsSheet = StoreTourScene(scene: scene).map { $0 == .requests || showcaseStep == "requests" || showcaseStep == "invite" || showcaseStep == "timed" } ??
-                !["map", "map-many-friends", "map-folders", "map-folders-open", "map-folders-open-long", "map-folders-open-medium", "map-folders-open-rename", "friend-overlap", "friend", "friend-short-name", "friend-two-line-name", "friend-long-name", "friend-updated", "friend-unsupported", "friend-contact-photo", "friend-nickname", "friend-nickname-scroll", "onboarding"].contains(scene)
+            let needsSheet = StoreTourScene(scene: scene).map { $0 == .requests || ["requests", "invite", "timed", "wheel", "duration"].contains(showcaseStep) } ??
+                !["map", "map-many-friends", "map-folders", "map-folders-open", "map-folders-open-long", "map-folders-open-medium", "map-folders-open-rename", "friend-overlap", "friend", "friend-status", "sharing-overview", "friend-short-name", "friend-two-line-name", "friend-long-name", "friend-updated", "friend-unsupported", "friend-contact-photo", "friend-nickname", "friend-nickname-scroll", "onboarding"].contains(scene)
             showingSheet = needsSheet
             if needsSheet {
                 for _ in 0..<50 {
@@ -230,13 +231,19 @@ private struct ScreenshotTourSceneView: View {
     @ViewBuilder private var sheetContent: some View {
         if ScreenshotTour.isStoreScene && showcaseStep == "requests" {
             RequestsView()
-        } else if ScreenshotTour.isStoreScene && showcaseStep == "timed" {
-            TimedShareView()
+        } else if ScreenshotTour.isStoreScene && ["timed", "wheel", "duration"].contains(showcaseStep) {
+            TimedShareView(showsPicker: showcaseStep != "timed",
+                           pickerMode: showcaseStep == "duration" ? .duration : .endTime)
         } else if ScreenshotTour.isStoreScene && showcaseStep == "invite" {
             AddFriendView(preview: ZoodUser(userID: Data(repeating: 46, count: 16), username: "marisolchen",
                                           publicKey: Data(repeating: 46, count: 32)))
         } else {
             switch scene {
+            case "friend-temporary-share", "friend-temporary-share-selected":
+                if let friend = model.friends.first {
+                    TemporaryFriendShareEditor(friend: friend, initialEnd: scene.hasSuffix("-selected")
+                                               ? Date().addingTimeInterval(1800) : nil)
+                }
             case "add-friend": AddFriendView()
             case "add-friend-share": AddFriendView(preview: ScreenshotTour.requester)
             case "account", "profile-nickname": CompatNavigationStack { AccountView(onLogOut: {}) }

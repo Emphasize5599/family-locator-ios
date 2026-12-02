@@ -116,7 +116,7 @@ enum NotificationDelivery: String, CaseIterable, Identifiable, Sendable {
     static func wakeKind(for type: CommType) -> String? {
         switch type {
         case .locationUpdateRequest: return "live-request"
-        case .friendRequest, .locationSharingGrant, .inviteRedemption: return "message"
+        case .friendRequest, .locationSharingGrant, .inviteRedemption, .temporarySharingGrant, .temporarySharingStop: return "message"
         default: return nil
         }
     }

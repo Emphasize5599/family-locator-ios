@@ -122,7 +122,7 @@ struct MainView: View {
         GeometryReader { geometry in
             ZStack(alignment: .bottom) {
                 FriendMapView(friends: model.friends, selectedID: selectedFriendID, command: mapCommand, onSelect: { id in
-                    if let friend = model.local.friends[id] { select(friend, fromPin: true) }
+                    if let friend = model.local.friends[id]?.forDisplay() { select(friend, fromPin: true) }
                 }, onBackgroundTap: {
                     closeFriend()
                     closeFolder()
@@ -310,7 +310,7 @@ struct MainView: View {
                 if scene.hasSuffix("-android"), let friend = model.friends.first(where: { $0.device?.platform == .android }) { select(friend) }
                 if scenario == .westminster || scene.hasSuffix("-folder") { openFolderID = model.friendFolders.first?.id }
             }
-            if ["friend", "friend-short-name", "friend-two-line-name", "friend-long-name", "friend-updated", "friend-unsupported", "friend-contact-photo", "friend-nickname"].contains(tourScene ?? ""), let friend = model.friends.first { select(friend) }
+            if ["friend", "friend-status", "friend-short-name", "friend-two-line-name", "friend-long-name", "friend-updated", "friend-unsupported", "friend-contact-photo", "friend-nickname"].contains(tourScene ?? ""), let friend = model.friends.first { select(friend) }
             if tourScene == "friend-nickname-scroll", let friend = model.friends.last { select(friend) }
             if tourScene?.hasPrefix("map-folders-open") == true { openFolderID = model.friendFolders.first?.id }
             if tourScene == "map-folders-open-rename", let folder = model.friendFolders.first {
@@ -579,7 +579,7 @@ struct MainView: View {
             toggleFriend(friend)
         } label: {
             VStack(spacing: Spacing.tight) {
-                AvatarView(username: preview.avatarName, imageData: preview.displayAvatar, size: 52)
+                FriendStatusAvatar(friend: preview, size: 52)
                     .opacity(friend.theyShare ? 1 : 0.5)
                     // While someone is held over the middle, a ring and a little growth say "let go to make a folder".
                     .overlay(Circle().stroke(Color.zoodBlue, lineWidth: 3).opacity(isFolderTarget ? 1 : 0))
@@ -603,6 +603,7 @@ struct MainView: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(preview.displayName)
+        .accessibilityHint(preview.reportsLocationDisabled ? Text("Location services disabled") : Text(""))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: Text("Move Left")) { model.nudgeBarItem(id, by: -1) }
         .accessibilityAction(named: Text("Move Right")) { model.nudgeBarItem(id, by: 1) }
@@ -945,7 +946,7 @@ struct MainView: View {
         let alreadySelected = selectedFriendID == friend.id
         if !alreadySelected { nicknameDraft = nil }
         selectedFriendID = friend.id
-        if let loc = friend.location {
+        if let loc = friend.forDisplay().location {
             let kind: MapCommand.Kind = alreadySelected || fromPin
                 ? .recenter(latitude: loc.latitude, longitude: loc.longitude)
                 : .focus(latitude: loc.latitude, longitude: loc.longitude)

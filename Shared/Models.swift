@@ -198,6 +198,8 @@ nonisolated enum CommType: String, Sendable {
     case deviceStatus = "device_status"
     case nicknameUpdate = "nickname_update"
     case inviteRedemption = "invite_redemption"
+    case temporarySharingGrant = "temporary_sharing_grant"
+    case temporarySharingStop = "temporary_sharing_stop"
     case unknown
 }
 
@@ -229,6 +231,9 @@ nonisolated struct UserComm: Codable, Sendable {
     // Fork extension: stock Zood ignores these, our iOS and Android forks read them.
     var platform: Platform?
     var liveRequests: Bool?
+    var locationEnabled: Bool?
+    var temporaryEndsAt: Int64?
+    var temporaryVisibleUntil: Int64?
     /// Empty string explicitly clears a shared nickname; absent means an older sender.
     var nickname: String?
     /// A two-way removal carried in a revocation so older clients still stop receiving locations.
@@ -243,7 +248,7 @@ nonisolated struct UserComm: Codable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case type, dropBox, replyToBox, avatar, latitude, longitude, time, accuracy, speed, bearing, movement
-        case batteryLevel, batteryCharging, locationUpdateRequestAction, debugData, platform, liveRequests, nickname, friendRemoved, inviteToken, inviteAccepted
+        case batteryLevel, batteryCharging, locationUpdateRequestAction, debugData, platform, liveRequests, locationEnabled, temporaryEndsAt, temporaryVisibleUntil, nickname, friendRemoved, inviteToken, inviteAccepted
     }
 
     /// Decodes leniently: every field is optional and a bad field is skipped instead of failing the whole message,
@@ -269,6 +274,9 @@ nonisolated struct UserComm: Codable, Sendable {
         nickname = try? c.decodeIfPresent(String.self, forKey: .nickname)
         friendRemoved = try? c.decodeIfPresent(Bool.self, forKey: .friendRemoved)
         liveRequests = try? c.decodeIfPresent(Bool.self, forKey: .liveRequests)
+        locationEnabled = try? c.decodeIfPresent(Bool.self, forKey: .locationEnabled)
+        temporaryEndsAt = try? c.decodeIfPresent(Int64.self, forKey: .temporaryEndsAt)
+        temporaryVisibleUntil = try? c.decodeIfPresent(Int64.self, forKey: .temporaryVisibleUntil)
         inviteToken = try? c.decodeIfPresent(Data.self, forKey: .inviteToken)
         inviteAccepted = try? c.decodeIfPresent(Bool.self, forKey: .inviteAccepted)
     }
@@ -293,6 +301,9 @@ nonisolated struct UserComm: Codable, Sendable {
         try c.encodeIfPresent(debugData, forKey: .debugData)
         try c.encodeIfPresent(platform, forKey: .platform)
         try c.encodeIfPresent(liveRequests, forKey: .liveRequests)
+        try c.encodeIfPresent(locationEnabled, forKey: .locationEnabled)
+        try c.encodeIfPresent(temporaryEndsAt, forKey: .temporaryEndsAt)
+        try c.encodeIfPresent(temporaryVisibleUntil, forKey: .temporaryVisibleUntil)
         try c.encodeIfPresent(nickname, forKey: .nickname)
         try c.encodeIfPresent(friendRemoved, forKey: .friendRemoved)
         try c.encodeIfPresent(inviteToken, forKey: .inviteToken)
@@ -314,6 +325,12 @@ nonisolated struct UserComm: Codable, Sendable {
         case .inviteRedemption: return inviteToken?.count == InviteLedger.tokenLength && dropBox == nil && replyToBox == nil
         case .friendRequest: return dropBox == nil && replyToBox == nil
         case .locationSharingGrant: return dropBox?.count == ZoodConstants.dropBoxIDLength
+        case .temporarySharingGrant:
+            guard let time, let temporaryEndsAt, let temporaryVisibleUntil,
+                  time > 0, temporaryEndsAt > time, temporaryVisibleUntil >= temporaryEndsAt else { return false }
+            return dropBox?.count == ZoodConstants.dropBoxIDLength
+        case .temporarySharingStop:
+            return dropBox?.count == ZoodConstants.dropBoxIDLength && (time ?? 0) > 0
         case .locationInfo:
             guard let lat = latitude, let lng = longitude, let t = time else { return false }
             if let b = batteryLevel, !(-1...100).contains(b) { return false }

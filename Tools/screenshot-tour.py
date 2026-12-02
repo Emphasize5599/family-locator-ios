@@ -12,11 +12,12 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = 'com.bensanzone.amidst'
-SCENES = ['onboarding', 'map', 'map-many-friends', 'map-folders', 'map-folders-open', 'map-folders-open-long', 'map-folders-open-rename', 'friend-overlap', 'friend', 'friend-short-name', 'friend-two-line-name', 'friend-long-name', 'friend-updated', 'friend-unsupported', 'friend-contact-photo', 'add-friend', 'add-friend-share', 'profile-nickname', 'requests', 'requests-empty',
+SCENES = ['onboarding', 'map', 'map-many-friends', 'map-folders', 'map-folders-open', 'map-folders-open-long', 'map-folders-open-rename', 'friend-overlap', 'friend', 'friend-status', 'sharing-overview', 'friend-temporary-share', 'friend-short-name', 'friend-two-line-name', 'friend-long-name', 'friend-updated', 'friend-unsupported', 'friend-contact-photo', 'add-friend', 'add-friend-share', 'profile-nickname', 'requests', 'requests-empty',
           'safety-number', 'timed-share', 'friend-nickname', 'friend-nickname-scroll', 'account', 'settings', 'settings-support', 'settings-nickname', 'notices', 'avatar-crop',
           'blocked-users', 'blocked-empty', 'delete-account', 'store-bridge-south', 'store-bridge-midspan',
           'store-bridge-north', 'store-central-park', 'store-westminster', 'store-griffith-park', 'store-requests']
-SHOWCASE_STEPS = ['map', 'friend', 'folder', 'requests', 'invite', 'timed', 'android']
+SCENES += ['friend-temporary-share-selected']
+SHOWCASE_STEPS = ['map', 'friend', 'folder', 'requests', 'invite', 'timed', 'wheel', 'duration', 'android']
 SCENES += [f'{location}-{step}' for location in ['store-central-park', 'store-highway'] for step in SHOWCASE_STEPS]
 # App Store gallery panels, rendered in the app (Views/StoreGallery.swift).
 SEARCH_ARTWORK = 'store-central-park-search-artwork'

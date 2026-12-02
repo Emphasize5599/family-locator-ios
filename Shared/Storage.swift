@@ -138,6 +138,15 @@ nonisolated struct FriendLocation: Codable, Hashable, Sendable {
     var movement: String?
     var batteryLevel: Int?
     var batteryCharging: Bool?
+
+    var isLowBattery: Bool {
+        guard let batteryLevel else { return false }
+        return (0...20).contains(batteryLevel) && batteryCharging == false
+    }
+
+    func isRecent(at now: Date = .now) -> Bool {
+        (-60...1800).contains(now.timeIntervalSince(time))
+    }
 }
 
 /// What we know about the device a friend is using. `nil` fields = never reported (stock Zood).
@@ -145,6 +154,19 @@ nonisolated struct FriendDevice: Codable, Hashable, Sendable {
     var platform: Platform?
     var liveRequests: Bool?
     var reportedAt: Date
+    var locationEnabled: Bool?
+}
+
+/// A temporary share uses a separate drop box from an ongoing friend share.
+nonisolated struct TemporaryFriendShare: Codable, Hashable, Sendable {
+    var box: Data
+    var startsAt: Date
+    var endsAt: Date
+    var visibleUntil: Date
+    var stopped: Bool = false
+
+    func isLive(at now: Date = .now) -> Bool { !stopped && now < endsAt }
+    func canShow(at now: Date = .now) -> Bool { !stopped && now < visibleUntil }
 }
 
 nonisolated struct Friend: Codable, Hashable, Sendable, Identifiable {
@@ -165,6 +187,17 @@ nonisolated struct Friend: Codable, Hashable, Sendable, Identifiable {
     /// Older links used their contact photo automatically.
     var useLinkedContactPhoto: Bool?
     var establishedWithoutLocation: Bool? = false
+    var outgoingTemporaryShare: TemporaryFriendShare?
+    var incomingTemporaryShare: TemporaryFriendShare?
+    var temporaryLocation: FriendLocation?
+
+    func forDisplay(at now: Date = .now) -> Friend {
+        guard let share = incomingTemporaryShare, share.canShow(at: now),
+              let temporaryLocation, location.map({ $0.time < temporaryLocation.time }) ?? true else { return self }
+        var friend = self
+        friend.location = temporaryLocation
+        return friend
+    }
 
     private var resolvedName: String? { nickname ?? linkedContact?.name ?? sharedNickname }
     var displaysUsername: Bool { resolvedName == nil }
@@ -177,6 +210,8 @@ nonisolated struct Friend: Codable, Hashable, Sendable, Identifiable {
     var id: Data { user.userID }
     var weShare: Bool { sendingBoxID != nil }
     var theyShare: Bool { receivingBoxID != nil }
+    var reportsLocationDisabled: Bool { theyShare && device?.locationEnabled == false }
+    var reportsLowBattery: Bool { theyShare && location?.isLowBattery == true }
     var acceptsLocationWithoutNewRequest: Bool {
         // Earlier builds saved request-only friendships as friend records with neither box.
         establishedWithoutLocation ?? (sendingBoxID == nil && receivingBoxID == nil)

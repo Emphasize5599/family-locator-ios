@@ -38,6 +38,11 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    NavigationLink {
+                        SharingOverview()
+                    } label: {
+                        Label("Who Can See Me", systemImage: "person.2")
+                    }
                     HStack {
                         SettingsHelpLabel(title: "Share with New Friends", detail: DefaultSharingToggle.explanation)
                         Spacer(minLength: 0)
@@ -62,6 +67,7 @@ struct SettingsView: View {
                         .pickerStyle(.menu)
                         .labelsHidden()
                     }
+                    Toggle("Low Battery Alerts", isOn: $model.lowBatteryAlerts)
                     Button(notificationStatus == .notDetermined ? "Allow Notifications" : "Notification Settings") {
                         if notificationStatus == .notDetermined {
                             Task {
@@ -417,5 +423,88 @@ struct NoticesView: View {
             .font(.footnote)
             .foregroundStyle(.secondary)
             .padding(.vertical, Spacing.tight)
+    }
+}
+
+
+struct SharingOverview: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var selectedFriend: Friend?
+    @State private var confirmsStopLink = false
+    @State private var selectedTemporaryFriend: Friend?
+
+    var body: some View {
+        List {
+            Section("Friends") {
+                let recipients = model.friends.filter(\.weShare)
+                if recipients.isEmpty {
+                    Text("You aren’t sharing with any friends.").foregroundStyle(.secondary)
+                }
+                ForEach(recipients) { friend in
+                    HStack {
+                        Label(friend.displayName, systemImage: "person.circle")
+                        Spacer()
+                        Button("Stop", role: .destructive) { selectedFriend = friend }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Stop sharing with \(friend.displayName)")
+                    }
+                }
+            }
+            Section("Temporary Friend Shares") {
+                let recipients = model.friends.filter { $0.outgoingTemporaryShare?.canShow() == true }
+                if recipients.isEmpty {
+                    Text("No active temporary shares").foregroundStyle(.secondary)
+                }
+                ForEach(recipients) { friend in
+                    if let share = friend.outgoingTemporaryShare {
+                        VStack(alignment: .leading, spacing: Spacing.tight) {
+                            Text(friend.displayName).font(.headline)
+                            if share.isLive() {
+                                Text("Live until \(share.endsAt.formatted(date: .abbreviated, time: .shortened))")
+                            }
+                            Text("Last location visible until \(share.visibleUntil.formatted(date: .abbreviated, time: .shortened))")
+                            Button("Stop", role: .destructive) { selectedTemporaryFriend = friend }
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                }
+            }
+            Section("Timed Link") {
+                if let share = model.timedShare, !share.isExpired {
+                    LabeledShareRow(end: share.expiresAt) { confirmsStopLink = true }
+                    Text("Anyone who has the link can follow your location.").font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Text("No active link").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle("Who Can See Me")
+        .confirmationDialog("Stop sharing with this friend?",
+                            isPresented: Binding(get: { selectedFriend != nil }, set: { if !$0 { selectedFriend = nil } }),
+                            presenting: selectedFriend) { friend in
+            Button("Stop Sharing", role: .destructive) { Task { await model.stopSharing(with: friend) } }
+        } message: { friend in
+            Text("\(friend.displayName) will stop receiving your location.")
+        }
+        .confirmationDialog("End temporary sharing?",
+                            isPresented: Binding(get: { selectedTemporaryFriend != nil }, set: { if !$0 { selectedTemporaryFriend = nil } }),
+                            presenting: selectedTemporaryFriend) { friend in
+            Button("End Temporary Share", role: .destructive) { Task { await model.stopTemporaryShare(with: friend) } }
+        }
+        .confirmationDialog("Stop sharing this link?", isPresented: $confirmsStopLink) {
+            Button("Stop Sharing", role: .destructive) { model.stopTimedShare() }
+        }
+    }
+
+    private struct LabeledShareRow: View {
+        let end: Date
+        let stop: () -> Void
+        var body: some View {
+            HStack {
+                Text("Ends \(end.formatted(date: .abbreviated, time: .shortened))")
+                Spacer()
+                Button("Stop", role: .destructive, action: stop).buttonStyle(.borderless)
+            }
+        }
     }
 }
