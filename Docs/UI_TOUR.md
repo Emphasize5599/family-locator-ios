@@ -64,6 +64,19 @@ Run `swift Tools/store-gallery-flatten.swift INPUT.png OUTPUT.png` for opaque RG
 clear any simulator camera overlay in the sky. Capture the scenes again after changing the app UI
 or gallery layout.
 
+## App Store Search Results artwork
+
+The search image uses a live SwiftUI map, people bar, and timed-sharing card over the park artwork.
+Capture it in portrait on the 13-inch iPad Pro simulator and export the centered 3:2 canvas as an opaque PNG.
+
+```sh
+python3 Tools/screenshot-tour.py /private/tmp/amidst-search --device IPAD_UUID --variants light \
+  --scenes store-central-park-search-artwork
+swift Tools/store-gallery-flatten.swift \
+  /private/tmp/amidst-search/light/store-central-park-search-artwork.png \
+  /private/tmp/amidst-search/search-3840x2560.png --search
+```
+
 ## Xcode side panel
 
 When the Xcode assistant runs a tour, it also creates a named **Family Locator Screenshot Tour** device-interaction session and captures scenes through Xcode's runtime tools. This is the same side-panel presentation used by **Verify Compact Safety UI**. The assistant follows `AGENTS.md` to provide these captures; the HTML/ZIP is a portable companion.

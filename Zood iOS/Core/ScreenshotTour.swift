@@ -189,6 +189,7 @@ private struct ScreenshotTourSceneView: View {
     var body: some View {
         ZStack {
             if scene == "onboarding" { WelcomeTourView() }
+            else if scene == StoreSearchArtwork.scene { StoreSearchArtwork().id(request.token) }
             else if let gallery = StoreGalleryView(scene: scene) { gallery.id(request.token) }
             else { MainView().id(request.token) }
         }
@@ -213,7 +214,7 @@ private struct ScreenshotTourSceneView: View {
                 guard sheetAppeared else { return }
             }
             // The cover embeds a live map, so give its tiles longer to load.
-            let delay: UInt64 = StoreGalleryView(scene: scene)?.panel == 1 ? 12_000_000_000
+            let delay: UInt64 = (scene == StoreSearchArtwork.scene || StoreGalleryView(scene: scene)?.panel == 1) ? 12_000_000_000
                 : ScreenshotTour.isStoreScene ? 4_000_000_000 : 1_500_000_000
             do { try await Task.sleep(nanoseconds: delay) } catch { return }
             let ready = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("tour-ready.txt")

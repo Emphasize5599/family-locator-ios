@@ -19,7 +19,8 @@ SCENES = ['onboarding', 'map', 'map-many-friends', 'map-folders', 'map-folders-o
 SHOWCASE_STEPS = ['map', 'friend', 'folder', 'requests', 'invite', 'timed', 'android']
 SCENES += [f'{location}-{step}' for location in ['store-central-park', 'store-highway'] for step in SHOWCASE_STEPS]
 # App Store gallery panels, rendered in the app (Views/StoreGallery.swift).
-WIDE_GALLERIES = {f'store-central-park-gallery-{display}-{n}'
+SEARCH_ARTWORK = 'store-central-park-search-artwork'
+WIDE_GALLERIES = {SEARCH_ARTWORK} | {f'store-central-park-gallery-{display}-{n}'
                   for display in ('ipad', 'duo-outer', 'duo-inner') for n in (1, 2, 3)}
 SCENES += [f'store-central-park-gallery-{n}' for n in (1, 2, 3, 9)]  # 9: calibration grid
 

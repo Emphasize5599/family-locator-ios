@@ -271,6 +271,150 @@ struct StoreGalleryView: View {
     }
 }
 
+/// Landscape creative asset for App Store search. The capture tool crops to this canvas before export.
+struct StoreSearchArtwork: View {
+    static let scene = "store-central-park-search-artwork"
+    static let canvas = CGSize(width: 1200, height: 800)
+
+    var body: some View {
+        GeometryReader { geometry in
+            let canvas = Self.canvas
+            let scale = min(geometry.size.width / canvas.width, geometry.size.height / canvas.height)
+            ZStack(alignment: .topLeading) {
+                SearchParkBackground()
+                copy.offset(x: 271, y: 283)
+
+                GalleryPhone(width: 132) {
+                    LiveScreen(options: .init(scene: Self.scene, showsBar: false,
+                                              showsBottomControls: false, showsTopControls: false))
+                }
+                .position(x: 678, y: 400)
+
+                LiveCutout(options: .init(scene: Self.scene, showsMap: false, showsBottomControls: false),
+                           region: CGRect(x: 12.3, y: 675.3, width: 254.3, height: 94.3),
+                           cornerRadius: 18.7, width: 168)
+                    .galleryFloating(cornerRadius: 12.4)
+                    .position(x: 678, y: 487)
+
+                LiveCutout(content: TimedShareView().environment(\.galleryGlass, true),
+                           region: StoreGalleryView.timedControls, cornerRadius: 26, width: 157)
+                    .background(Color.clear.floatingSurface(in: RoundedRectangle(cornerRadius: 11.3)))
+                    .galleryFloating(cornerRadius: 11.3)
+                    .environment(\.horizontalSizeClass, .compact)
+                    .position(x: 852, y: 407)
+            }
+            .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
+            .clipped()
+            .scaleEffect(scale, anchor: .topLeading)
+            .frame(width: canvas.width * scale, height: canvas.height * scale, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .ignoresSafeArea()
+        .statusBarHidden()
+        .preferredColorScheme(.light)
+    }
+
+    private var copy: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Private location\nsharing")
+                .font(.system(size: 42, weight: .heavy, design: .rounded))
+                .lineSpacing(-5)
+                .padding(.bottom, 2)
+            Capsule()
+                .fill(GalleryColors.accent)
+                .frame(width: 45, height: 4)
+                .padding(.bottom, 2)
+            Label("Request live updates", systemImage: "location.fill")
+            Label("Send timed links", systemImage: "clock")
+        }
+        .font(.system(size: 25, weight: .semibold, design: .rounded))
+        .foregroundStyle(GalleryColors.navy)
+        .fixedSize(horizontal: true, vertical: true)
+    }
+}
+
+private struct SearchParkBackground: View {
+    var body: some View {
+        Canvas { context, _ in
+            let terrain = Color(red: 0.75, green: 0.86, blue: 0.64)
+            context.fill(Path(CGRect(origin: .zero, size: StoreSearchArtwork.canvas)), with: .color(terrain))
+            let far = trail(from: CGPoint(x: -10, y: 158), through: [
+                (CGPoint(x: 355, y: 180), CGPoint(x: 120, y: 118), CGPoint(x: 160, y: 248)),
+                (CGPoint(x: 1210, y: 108), CGPoint(x: 760, y: 47), CGPoint(x: 965, y: 26)),
+            ])
+            var field = far
+            field.addLine(to: CGPoint(x: 1210, y: 0))
+            field.addLine(to: .zero)
+            field.closeSubpath()
+            context.fill(field, with: .color(Color(red: 0.81, green: 0.89, blue: 0.70)))
+
+            let river = trail(from: CGPoint(x: 55, y: -15), through: [
+                (CGPoint(x: 255, y: 319), CGPoint(x: 80, y: 86), CGPoint(x: 210, y: 180)),
+                (CGPoint(x: 170, y: 598), CGPoint(x: 300, y: 461), CGPoint(x: 125, y: 513)),
+                (CGPoint(x: 385, y: 822), CGPoint(x: 200, y: 668), CGPoint(x: 344, y: 756)),
+            ])
+            context.stroke(river, with: .color(Color(red: 0.88, green: 0.93, blue: 0.76)), lineWidth: 85)
+            context.stroke(river, with: .color(Color(red: 0.63, green: 0.82, blue: 0.86)), lineWidth: 78)
+            context.stroke(river.offsetBy(dx: 12, dy: 0),
+                           with: .color(Color(red: 0.73, green: 0.87, blue: 0.89)), lineWidth: 19)
+            let pond = trail(from: CGPoint(x: 937, y: 161), through: [
+                (CGPoint(x: 1072, y: 228), CGPoint(x: 1000, y: 109), CGPoint(x: 1090, y: 150)),
+                (CGPoint(x: 950, y: 264), CGPoint(x: 1054, y: 296), CGPoint(x: 981, y: 296)),
+                (CGPoint(x: 937, y: 161), CGPoint(x: 903, y: 231), CGPoint(x: 893, y: 195)),
+            ])
+            context.fill(pond, with: .color(Color(red: 0.65, green: 0.84, blue: 0.87)))
+            context.stroke(pond, with: .color(Color(red: 0.92, green: 0.94, blue: 0.78)), lineWidth: 4)
+
+            let paths = [
+                trail(from: CGPoint(x: -10, y: 480), through: [
+                    (CGPoint(x: 514, y: 447), CGPoint(x: 250, y: 353), CGPoint(x: 319, y: 502)),
+                    (CGPoint(x: 1210, y: 415), CGPoint(x: 733, y: 383), CGPoint(x: 887, y: 547)),
+                ]),
+                trail(from: CGPoint(x: 350, y: -10), through: [
+                    (CGPoint(x: 535, y: 420), CGPoint(x: 424, y: 214), CGPoint(x: 447, y: 261)),
+                    (CGPoint(x: 752, y: 814), CGPoint(x: 632, y: 534), CGPoint(x: 746, y: 644)),
+                ]),
+                trail(from: CGPoint(x: 926, y: -10), through: [
+                    (CGPoint(x: 829, y: 531), CGPoint(x: 788, y: 163), CGPoint(x: 1033, y: 290)),
+                    (CGPoint(x: 457, y: 812), CGPoint(x: 714, y: 646), CGPoint(x: 509, y: 602)),
+                ]),
+            ]
+            for path in paths {
+                context.stroke(path, with: .color(Color(red: 0.69, green: 0.78, blue: 0.57)), lineWidth: 6)
+                context.stroke(path, with: .color(Color(red: 0.96, green: 0.94, blue: 0.81)), lineWidth: 4)
+            }
+
+            // Small groves frame the foreground and leave space around the type.
+            for grove in [CGPoint(x: 113, y: 199), CGPoint(x: 463, y: 188), CGPoint(x: 684, y: 131),
+                          CGPoint(x: 1094, y: 315), CGPoint(x: 1004, y: 636), CGPoint(x: 601, y: 692),
+                          CGPoint(x: 366, y: 599), CGPoint(x: 117, y: 657)] {
+                for index in 0..<15 {
+                    let x = grove.x + CGFloat((index * 47) % 121 - 60)
+                    let y = grove.y + CGFloat((index * 61) % 107 - 54)
+                    let radius = CGFloat(3 + index % 5)
+                    let shadow = CGRect(x: x - radius + 2, y: y - radius * 0.2, width: radius * 2, height: radius)
+                    let crown = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 1.45)
+                    context.fill(Path(ellipseIn: shadow), with: .color(Color(red: 0.53, green: 0.70, blue: 0.47)))
+                    context.fill(Path(ellipseIn: crown), with: .color(Color(red: 0.63, green: 0.77, blue: 0.53)))
+                }
+            }
+        }
+        .overlay {
+            RadialGradient(colors: [Color(red: 0.89, green: 0.95, blue: 0.97).opacity(0.9), .clear],
+                           center: UnitPoint(x: 0.34, y: 0.49), startRadius: 45, endRadius: 352)
+        }
+    }
+
+    private func trail(from start: CGPoint, through curves: [(CGPoint, CGPoint, CGPoint)]) -> Path {
+        Path { path in
+            path.move(to: start)
+            for (end, control1, control2) in curves {
+                path.addCurve(to: end, control1: control1, control2: control2)
+            }
+        }
+    }
+}
+
 // MARK: - Building blocks
 
 /// Colours shared by every panel (Amidst's sky, navy and map greens).

@@ -162,6 +162,9 @@ struct MainView: View {
                     if model.timedShare != nil {
                         // Running: a status strip instead of the button (Android's "peeking" sheet).
                         TimedSharePeekBar { activeSheet = .timedShare }
+                            #if DEBUG
+                            .opacity(gallery?.showsBottomControls == false ? 0 : 1)
+                            #endif
                             .frame(maxWidth: Self.maxPanelWidth)
                             .anchorPreference(key: MapCardBounds.self, value: .bounds) { [$0] }
                             .transition(.move(edge: .bottom).combined(with: .opacity))

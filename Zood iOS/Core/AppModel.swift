@@ -240,7 +240,7 @@ final class AppModel: ObservableObject {
         if let scenario = StoreTourScene(scene: scene) {
             let galleryPanel = StoreGalleryView(scene: scene)?.panel
             let showsPrivacyCards = galleryPanel == 3 || galleryPanel == 9
-            if scene.hasSuffix("-timed") || showsPrivacyCards {
+            if scene.hasSuffix("-timed") || showsPrivacyCards || scene == StoreSearchArtwork.scene {
                 // Store screenshot: mid-countdown, with a bit under two-thirds of the time left, so the ring reads
                 // as a running timer rather than one that just started.
                 let started = Date.now.addingTimeInterval(-11 * 60)
