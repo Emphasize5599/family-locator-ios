@@ -5,5 +5,16 @@
 	<!-- Push Notifications. Xcode switches this to "production" when exporting for TestFlight or the App Store. -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- Shared with the Location Push Service Extension (Storage.swift: SharedContainer). -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.bensanzone.amidst</string>
+	</array>
+	<!-- The app's own group first, so items saved without a group stay app-only; credentials go in the shared one. -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.bensanzone.amidst</string>
+		<string>$(AppIdentifierPrefix)com.bensanzone.amidst.shared</string>
+	</array>
 </dict>
 </plist>

@@ -30,6 +30,12 @@ final class RefreshDelegate: NSObject, UIApplicationDelegate, UNUserNotification
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        #if DEBUG
+        if StorageSelfTest.isRequested {
+            StorageSelfTest.run()
+            return true
+        }
+        #endif
         if !ScreenshotTour.isEnabled {
             UNUserNotificationCenter.current().delegate = self
             BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.identifier, using: .main) { [weak self] task in
