@@ -67,6 +67,9 @@ def main():
     parser.add_argument('--scenes', default=','.join(SCENES))
     parser.add_argument('--variants', default='light,dark,large-text')
     parser.add_argument('--no-build', action='store_true')
+    parser.add_argument('--shutdown', action='store_true',
+                        help='Shut the simulator down afterwards. By default it stays booted (and keeps its pose, such as '
+                             'a closed iPhone Duo) for the next capture; the next run still shuts down any other simulator.')
     parser.add_argument('--append', action='store_true', help='Retain existing captures while updating selected scenes/variants')
     args = parser.parse_args()
     scenes = args.scenes.split(',')
@@ -167,7 +170,8 @@ def main():
         except subprocess.TimeoutExpired:
             failures.append({'error': 'Simulator timed out during cleanup'})
         finally:
-            sim('shutdown', device, check=False)
+            if args.shutdown:
+                sim('shutdown', device, check=False)
     gallery(out, captures)
     (out / 'manifest.json').write_text(json.dumps({'device': device, 'captures': captures, 'failures': failures}, indent=2))
     with zipfile.ZipFile(out / 'family-locator-ui-tour.zip', 'w', zipfile.ZIP_DEFLATED) as archive:

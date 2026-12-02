@@ -58,6 +58,8 @@ struct StoreGalleryView: View {
                     case 3: privacyPanel
                     default: calibrationPanel
                     }
+                } else if display == .duoOuter {
+                    foldedPanel
                 } else {
                     widePanel
                 }
@@ -70,6 +72,7 @@ struct StoreGalleryView: View {
         }
         .ignoresSafeArea()
         .statusBarHidden()
+        .modifier(HidesGallerySystemOverlays())
     }
 
     // MARK: Panels
@@ -93,7 +96,7 @@ struct StoreGalleryView: View {
     private var peoplePanel: some View {
         let scale = 367 / 350.3
         return ZStack(alignment: .topLeading) {
-            GalleryHeader(title: "Your people,\nat a glance", subtitle: "Battery, place and pace,\none tap away.")
+            GalleryHeader(title: "Your people,\nat a glance", subtitle: "Battery, place, and pace,\none tap away.")
             GalleryCaption("Sort friends into folders").offset(x: 36.7, y: 232)
             // The open folder and the bar, at their real distance apart.
             let folder = MainView.GalleryOptions(scene: "store-central-park-gallery-2-folder", showsMap: false, showsBottomControls: false)
@@ -124,6 +127,53 @@ struct StoreGalleryView: View {
         }
     }
 
+    private var foldedPanel: some View {
+        let cardWidth: CGFloat = 385
+        let margin = (display.canvasWidth - cardWidth) / 2
+        return ZStack(alignment: .topLeading) {
+            switch panel {
+            case 1:
+                GalleryHeader(title: "See where\neveryone is", subtitle: "Your map. Even our servers\ncan't see it.")
+                    .offset(x: margin - 36.7)
+                wideMap
+            case 2:
+                // Two cards and the bar stack taller than panel 3, so they're a little smaller here: room under the
+                // subtitle and above the fences. Left edge stays with the header.
+                let stackWidth: CGFloat = 354
+                GalleryHeader(title: "Your people,\nat a glance", subtitle: "Battery, place, and pace,\none tap away.")
+                    .offset(x: margin - 36.7)
+                VStack(alignment: .leading, spacing: 23) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        GalleryCaption("Sort friends into folders")
+                        folderCards(width: stackWidth, standaloneFolder: true)
+                    }
+                    // Not sharingCard(width:): that frames the caption to the card, and this one would wrap.
+                    VStack(alignment: .leading, spacing: 15) {
+                        GalleryCaption(display.sharingCaption)
+                        friendCard(width: stackWidth)
+                    }
+                }
+                .frame(width: cardWidth, alignment: .leading)   // captions keep the full width, so they don't wrap
+                .offset(x: margin, y: 242)
+            default:
+                GalleryHeader(title: "Choose who\ncan see you", subtitle: "Nobody sees you until you say yes.")
+                    .offset(x: margin - 36.7)
+                VStack(alignment: .leading, spacing: 32) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        GalleryCaption("Approve, deny, or block requests")
+                        requestCard(width: cardWidth)
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        GalleryCaption("Share for just this trip")
+                        timerCard(width: cardWidth)
+                    }
+                }
+                .frame(width: cardWidth, alignment: .leading)
+                .offset(x: margin, y: 242)
+            }
+        }
+    }
+
     private var widePanel: some View {
         let width = display.canvasWidth
         let column = (width - 108) / 2
@@ -133,7 +183,7 @@ struct StoreGalleryView: View {
                 GalleryHeader(title: "See where\neveryone is", subtitle: "Your map. Even our servers\ncan't see it.")
                 wideMap
             case 2:
-                GalleryHeader(title: "Your people,\nat a glance", subtitle: "Battery, place and pace,\none tap away.")
+                GalleryHeader(title: "Your people,\nat a glance", subtitle: "Battery, place, and pace,\none tap away.")
                 // Like panel 3: both cards centred at the same height, each caption hanging above its card.
                 let folderScale = column / 350.3
                 let folderHeight = (167.3 + 12 + 95) * folderScale
@@ -165,11 +215,13 @@ struct StoreGalleryView: View {
     private var wideMap: some View {
         let width = display.canvasWidth
         let screen = display.points
-        let deviceHeight: CGFloat = 575
+        // Keep the folded cover visibly smaller than the unfolded portrait device in the gallery.
+        let folded = display == .duoOuter
+        let deviceHeight: CGFloat = folded ? 465 : 575
         let deviceWidth = deviceHeight * screen.width / screen.height
         let centerX = width * 0.555
-        let barWidth = deviceWidth * 0.82
-        let barCenter = centerX - deviceWidth * 0.22
+        let barWidth = deviceWidth * (folded ? 1.27 : 0.82)
+        let barCenter = folded ? centerX : centerX - deviceWidth * 0.22
         return ZStack(alignment: .topLeading) {
             GalleryWideDevice(display: display, width: deviceWidth) {
                 LiveScreen(options: .init(scene: "store-central-park-gallery-1", showsBar: false,
@@ -181,18 +233,28 @@ struct StoreGalleryView: View {
             LiveCutout(options: .init(scene: "store-central-park-gallery-1", showsMap: false, showsBottomControls: false),
                        region: CGRect(x: 12.3, y: 675.3, width: 254.3, height: 94.3), cornerRadius: 18.7, width: barWidth)
                 .galleryFloating(cornerRadius: 18.7 * barWidth / 254.3)
-                .position(x: barCenter, y: 744)
+                .position(x: barCenter, y: folded ? 695 : 744)
         }
     }
 
-    private func folderCards(width: CGFloat) -> some View {
-        let folder = MainView.GalleryOptions(scene: "store-central-park-gallery-2-folder", showsMap: false, showsBottomControls: false)
+    private func folderCards(width: CGFloat, standaloneFolder: Bool = false) -> some View {
+        let scene = "store-central-park-gallery-2" + (standaloneFolder ? "" : "-folder")
+        let options = MainView.GalleryOptions(scene: scene, showsMap: false, showsBottomControls: false)
         let scale = width / 350.3
         return VStack(alignment: .leading, spacing: 12 * scale) {
-            LiveCutout(options: folder, region: CGRect(x: 12.3, y: 496, width: 194, height: 167.3),
-                       cornerRadius: 28, width: 194 * scale)
-                .galleryFloating(cornerRadius: 28 * scale)
-            LiveCutout(options: folder, region: CGRect(x: 12.3, y: 675.3, width: 350.3, height: 95),
+            if standaloneFolder {
+                MainView(gallery: .init(scene: scene, showsFolderOnly: true))
+                    .environment(\.horizontalSizeClass, .compact)
+                    .fixedSize()
+                    .galleryFloating(cornerRadius: 24)
+                    .scaleEffect(scale, anchor: .topLeading)
+                    .frame(width: 200 * scale, height: 167.3 * scale, alignment: .topLeading)
+            } else {
+                LiveCutout(options: options, region: CGRect(x: 12.3, y: 496, width: 194, height: 167.3),
+                           cornerRadius: 28, width: 194 * scale)
+                    .galleryFloating(cornerRadius: 28 * scale)
+            }
+            LiveCutout(options: options, region: CGRect(x: 12.3, y: 675.3, width: 350.3, height: 95),
                        cornerRadius: 18.7, width: width)
                 .galleryFloating(cornerRadius: 18.7 * scale)
         }
@@ -268,6 +330,16 @@ struct StoreGalleryView: View {
             }
         }
         .padding(.top, 40).padding(.leading, 8)
+    }
+}
+
+private struct HidesGallerySystemOverlays: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 16, *) {
+            content.persistentSystemOverlays(.hidden)
+        } else {
+            content
+        }
     }
 }
 
@@ -780,7 +852,10 @@ private struct GalleryWideDevice<Screen: View>: View {
         let size = display.points
         let scale = width / size.width
         let height = size.height * scale
-        let radius = display == .ipad ? 15.0 : 29.0
+        let folded = display == .duoOuter
+        let radius = display == .ipad ? 15.0 : (folded ? 24.0 : 29.0)
+        let screenOutline = GalleryDeviceOutline(radius: radius, folded: folded)
+        let bezelOutline = GalleryDeviceOutline(radius: radius + 5, folded: folded)
         ZStack(alignment: .topTrailing) {
             screen
                 .frame(width: size.width, height: size.height)
@@ -790,7 +865,7 @@ private struct GalleryWideDevice<Screen: View>: View {
             if display != .ipad {
                 VStack(spacing: 7) {
                     if display == .duoOuter {
-                        Circle().fill(.black).frame(width: 25, height: 25)
+                        Circle().fill(.black).frame(width: 35 * scale, height: 35 * scale)
                     }
                     Text("9:41").font(.system(size: 11, weight: .semibold))
                     Image(systemName: "wifi").font(.system(size: 10, weight: .semibold))
@@ -807,11 +882,49 @@ private struct GalleryWideDevice<Screen: View>: View {
                 .padding(.bottom, 8 * scale)
         }
         .frame(width: width, height: height)
-        .clipShape(RoundedRectangle(cornerRadius: radius))
+        .clipShape(screenOutline)
         .padding(5)
-        .background(RoundedRectangle(cornerRadius: radius + 5).fill(Color(white: 0.11)))
-        .overlay(RoundedRectangle(cornerRadius: radius + 5).strokeBorder(Color(white: 0.45), lineWidth: 1))
+        .padding(.leading, folded ? 6 : 0)
+        .background {
+            bezelOutline.fill(Color(white: 0.11))
+            if folded {
+                Rectangle()
+                    .fill(LinearGradient(colors: [Color(white: 0.48), Color(white: 0.16)],
+                                         startPoint: .leading, endPoint: .trailing))
+                    .frame(width: 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .clipShape(bezelOutline)
+            }
+        }
+        .overlay(bezelOutline.stroke(Color(white: 0.45), lineWidth: 1))
         .background(ShadowOnly(cornerRadius: radius + 5))
+    }
+}
+
+/// The closed Duo has a straighter hinge edge and rounded outer corners.
+private struct GalleryDeviceOutline: Shape {
+    let radius: CGFloat
+    let folded: Bool
+
+    func path(in rect: CGRect) -> Path {
+        guard folded else { return RoundedRectangle(cornerRadius: radius).path(in: rect) }
+        let hinge: CGFloat = 4
+        let left = rect.minX
+        let right = rect.maxX
+        let top = rect.minY
+        let bottom = rect.maxY
+        return Path { path in
+            path.move(to: CGPoint(x: left + hinge, y: top))
+            path.addLine(to: CGPoint(x: right - radius, y: top))
+            path.addQuadCurve(to: CGPoint(x: right, y: top + radius), control: CGPoint(x: right, y: top))
+            path.addLine(to: CGPoint(x: right, y: bottom - radius))
+            path.addQuadCurve(to: CGPoint(x: right - radius, y: bottom), control: CGPoint(x: right, y: bottom))
+            path.addLine(to: CGPoint(x: left + hinge, y: bottom))
+            path.addQuadCurve(to: CGPoint(x: left, y: bottom - hinge), control: CGPoint(x: left, y: bottom))
+            path.addLine(to: CGPoint(x: left, y: top + hinge))
+            path.addQuadCurve(to: CGPoint(x: left + hinge, y: top), control: CGPoint(x: left, y: top))
+            path.closeSubpath()
+        }
     }
 }
 

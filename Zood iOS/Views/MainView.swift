@@ -80,6 +80,7 @@ struct MainView: View {
         var showsBar = true
         var showsBottomControls = true
         var showsTopControls = true
+        var showsFolderOnly = false
     }
     var gallery: GalleryOptions?
     init(gallery: GalleryOptions? = nil) { self.gallery = gallery }
@@ -106,6 +107,18 @@ struct MainView: View {
     }
 
     var body: some View {
+        #if DEBUG
+        if gallery?.showsFolderOnly == true, let folder = model.friendFolders.first {
+            folderPopup(folder, screenWidth: 375, availableHeight: 812, positionsOverBar: false)
+        } else {
+            mapBody
+        }
+        #else
+        mapBody
+        #endif
+    }
+
+    private var mapBody: some View {
         GeometryReader { geometry in
             ZStack(alignment: .bottom) {
                 FriendMapView(friends: model.friends, selectedID: selectedFriendID, command: mapCommand, onSelect: { id in
@@ -774,7 +787,8 @@ struct MainView: View {
         return min(max(gridWidth, headerWidth, editing ? 180 : 140) + 2 * Spacing.large, screenWidth - 2 * Spacing.medium)
     }
 
-    private func folderPopup(_ folder: FriendFolder, screenWidth: CGFloat, availableHeight: CGFloat) -> some View {
+    private func folderPopup(_ folder: FriendFolder, screenWidth: CGFloat, availableHeight: CGFloat,
+                             positionsOverBar: Bool = true) -> some View {
         let members = folder.members.compactMap { model.local.friends[$0] }
         let columns = min(max(folderColumns, FolderGrid.columnRange.lowerBound), FolderGrid.columnRange.upperBound)
         let rows = min(max(folderRows, FolderGrid.rowRange.lowerBound), FolderGrid.rowRange.upperBound)
@@ -831,7 +845,7 @@ struct MainView: View {
         .contentShape(Rectangle())
         // Drop anyone onto the open folder to add them.
         .onDrop(of: [.plainText], delegate: FolderGridDropDelegate(folderID: folder.id, member: nil, model: model, dragging: $dragging))
-        .offset(x: centerX - (bottomStackMidX ?? screenWidth / 2))
+        .offset(x: positionsOverBar ? centerX - (bottomStackMidX ?? screenWidth / 2) : 0)
     }
 
     private func folderMember(_ friend: Friend, in folder: FriendFolder) -> some View {
