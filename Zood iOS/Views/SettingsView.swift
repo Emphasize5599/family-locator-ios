@@ -53,7 +53,16 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Button(notificationStatus == .notDetermined ? "Enable Friend Request Alerts" : "Notification Settings") {
+                    HStack {
+                        SettingsHelpLabel(title: "Delivery", detail: deliveryHelp)
+                        Spacer(minLength: 0)
+                        Picker("Delivery", selection: $model.notificationDelivery) {
+                            ForEach(NotificationDelivery.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                    }
+                    Button(notificationStatus == .notDetermined ? "Allow Notifications" : "Notification Settings") {
                         if notificationStatus == .notDetermined {
                             Task {
                                 _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
@@ -64,7 +73,7 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    SettingsHelpLabel(title: "Notifications", detail: "Amidst can notify you when this iPhone receives a new friend request in the background. Delivery depends on when iOS lets Amidst run.")
+                    SettingsHelpLabel(title: "Notifications", detail: "Amidst can tell you about friend requests and other activity while it isn't open. Notifications never show names or locations.")
                         .settingsHeaderStyle()
                 }
 
@@ -163,6 +172,12 @@ struct SettingsView: View {
 
     private func updateNotificationStatus() async {
         notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+
+    private var deliveryHelp: String {
+        String(localized: "Fast uses Apple Push through the Amidst notification relay, so activity and Live Requests reach this iPhone right away. Messages stay end-to-end encrypted: the relay only learns that someone’s Amidst asked to wake this iPhone, and when.")
+            + "\n\n"
+            + String(localized: "Private never contacts the relay. Amidst checks for new activity when iOS lets it run in the background, so notifications can arrive late or not at all, and friends using Fast aren’t woken when you message them.")
     }
 
     private var liveRequestsHelp: String {

@@ -18,6 +18,7 @@
   ],
   "files": [
     { "path": "Zood-iOS-Info.plist" },
+    { "path": "Amidst.entitlements" },
     { "kind": "folder", "path": "Zood iOS", "target-membership": [ "Amidst" ] },
     {
       "kind": "group",
@@ -47,6 +48,7 @@
       ],
       "build-settings": {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+        "CODE_SIGN_ENTITLEMENTS": "Amidst.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
         "CURRENT_PROJECT_VERSION": "81",
         "DEVELOPMENT_TEAM": "ZQ357M85HS",

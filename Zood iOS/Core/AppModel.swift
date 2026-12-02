@@ -64,6 +64,16 @@ final class AppModel: ObservableObject {
     /// Kept here rather than in a view so a link opened while signed out is still handled right after sign-in.
     @Published var pendingFriendLink: PendingFriendLink?
     @Published var openRequestsFromNotification = false
+    /// Fast (Apple Push through the Amidst relay) or Private (no relay; background catch-up only). Per device.
+    @Published var notificationDelivery = NotificationDelivery.current {
+        didSet {
+            guard notificationDelivery != oldValue else { return }
+            NotificationDelivery.current = notificationDelivery
+            updatePushRegistration()
+        }
+    }
+    /// Talks to the Amidst push relay (see PushRelay.swift and Docs/PUSH_RELAY.md).
+    let pushRelay = PushRelay()
     /// The running timed share, if any (see `TimedShare`).
     @Published private(set) var timedShare: TimedShare?
     /// Friends whose phones we're asking "can you answer location requests?" before showing Unsupported.
@@ -478,6 +488,8 @@ final class AppModel: ObservableObject {
     /// Permanently deletes the account on the server (required by App Review guideline 5.1.1(v)) and then wipes
     /// everything this iPhone kept for it.
     func deleteAccount() async throws {
+        // Unregister first: once the Zood account is gone the relay can no longer verify this phone.
+        if let credentials { await pushRelay.unregister(credentials) }
         try await api.deleteAccount()
         if let id = credentials?.userID {
             UserDefaults.standard.removeObject(forKey: Self.preferencesKey(id))
@@ -492,6 +504,10 @@ final class AppModel: ObservableObject {
     /// Stops all syncing and location work and erases this account's data from the phone, so the next person to
     /// sign in on this iPhone sees none of it.
     func logOut() {
+        if let credentials {
+            let relay = pushRelay
+            Task { await relay.unregister(credentials) }
+        }
         RequestNotifications.clear()
         openRequestsFromNotification = false
         RefreshDelegate.cancel()
@@ -547,11 +563,31 @@ final class AppModel: ObservableObject {
         startInboxPolling()
         location.startBaseline()
         applyLiveMode()
+        updatePushRegistration()
         Task { await restoreLinkedContactPhotos() }
         Task {
             await refresh()
             await checkStillActiveDevice()
         }
+    }
+
+    /// Fast: ask iOS for an APNs token (it arrives in `pushTokenChanged`) and register it with the relay.
+    /// Private: remove this iPhone from the relay. Safe to call often.
+    func updatePushRegistration() {
+        guard phase == .signedIn, let credentials, !ScreenshotTour.isEnabled else { return }
+        if notificationDelivery == .fast {
+            UIApplication.shared.registerForRemoteNotifications()
+        }
+        let relay = pushRelay
+        Task { await relay.sync(credentials) }
+    }
+
+    /// iOS issued (or reissued) this iPhone's APNs token.
+    func pushTokenChanged(_ token: Data) {
+        pushRelay.apnsToken = token
+        guard phase == .signedIn, let credentials else { return }
+        let relay = pushRelay
+        Task { await relay.sync(credentials) }
     }
 
     /// Live Requests keeps location (and so the app) running in the background so family can ask for a fresh
@@ -574,6 +610,7 @@ final class AppModel: ObservableObject {
         socket?.start()
         startInboxPolling()
         applyLiveMode()
+        updatePushRegistration()
         Task {
             await refresh()
             await checkStillActiveDevice()
@@ -1052,6 +1089,11 @@ final class AppModel: ObservableObject {
                                        senderSecretKey: credentials.keyPair.secretKey)
         try await api.sendMessage(to: user.userID, OutboundMessage(cipherText: encrypted.cipherText, nonce: encrypted.nonce,
                                                                   urgent: urgent, transient: transient))
+        // The message is in their Zood inbox; ring their doorbell so their phone hears about it now.
+        if let kind = PushRelay.wakeKind(for: comm.type) {
+            let relay = pushRelay
+            Task { await relay.wake(user.userID, kind: kind, envelope: kind == "message" ? encrypted : nil, credentials: credentials) }
+        }
     }
 
     /// Shares one location fix with everyone we share with (and an active timed-share link). Each friend gets their
