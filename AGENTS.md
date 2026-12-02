@@ -18,6 +18,10 @@ Publish a GitHub release whenever you push to `main`, so testers can install wha
 - Tag `v<version>-review`, mark it a pre-release, target the pushed commit, and write notes covering what changed, what was verified and what wasn't. These are not TestFlight/App Store builds; real distribution signing is still required.
 - If the same push changed the Android app, also release it from the Android repo (`v<version>-family`, signed GitHub-flavor APK; confirm its certificate matches the previous release).
 
+## TestFlight and App Store screenshots
+
+Use the scripts in `Docs/STORE_UPLOADS.md` instead of Xcode's Organizer or the App Store Connect website: `python3 Tools/ship-testflight.py --notes "…"` uploads a build to the internal "Family" group, and `python3 Tools/upload-app-store-screenshots.py` replaces the App Store screenshots from `Marketing/App Store screenshots`. A TestFlight upload still needs the user's request to push a build; neither script submits for App Review.
+
 # Screenshot tours in Xcode
 
 When the user asks you to run a screenshot tour from the Xcode assistant, make it visible in Xcode's device-interaction side panel, not only as PNG files or an HTML gallery.
