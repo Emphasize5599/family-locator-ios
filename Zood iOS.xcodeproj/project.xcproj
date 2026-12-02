@@ -20,11 +20,28 @@
     { "path": "Zood-iOS-Info.plist" },
     { "path": "Amidst.entitlements" },
     { "kind": "folder", "path": "Zood iOS", "target-membership": [ "Amidst" ] },
+    { "kind": "folder", "path": "Shared", "target-membership": [ "Amidst", "AmidstLocationPush" ] },
+    { "path": "AmidstLocationPush.entitlements" },
     {
+      "kind": "folder",
+      "path": "AmidstLocationPush",
+      "target-membership": [
+        "AmidstLocationPush",
+      ],
+      "membership-exceptions": [
+        {
+          "target": "AmidstLocationPush",
+          "exclusions": [
+            "Info.plist",
+          ],
+        },
+      ],
+    }, {
       "kind": "group",
       "name": "Products",
       "children": [
         { "path": "<PRODUCTS>/Amidst.app", "id": "000000000000000000000120", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/AmidstLocationPush.appex", "id": "3DD7257F30C0B75600D6A337", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Amidst/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
       ],
     },
   ],
@@ -34,10 +51,18 @@
       "id": "000000000000000100000000",
       "product": "Products/Amidst.app",
       "product-type": "application",
+      "dependencies": [
+        "AmidstLocationPush",
+      ],
       "build-phases": [
         "compile-sources",
         "frameworks",
         "resources",
+        {
+          "kind": "copy",
+          "name": "Embed Foundation Extensions",
+          "bundle-base-path": "plugins-directory",
+        },
       ],
       "package-product-members": [
         {
@@ -91,6 +116,52 @@
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "5.0",
         "TARGETED_DEVICE_FAMILY": "1,2",
+      },
+    }, {
+      "name": "AmidstLocationPush",
+      "id": "3DD7257E30C0B75600D6A337",
+      "product": "Products/AmidstLocationPush.appex",
+      "product-type": "app-extension",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "package-product-members": [
+        {
+          "package": "Clibsodium",
+          "product-name": "Clibsodium",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+      ],
+      "build-settings": {
+        "CODE_SIGN_ENTITLEMENTS": "AmidstLocationPush.entitlements",
+        "CODE_SIGN_STYLE": "Automatic",
+        "CURRENT_PROJECT_VERSION": "81",
+        "DEVELOPMENT_TEAM": "ZQ357M85HS",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "AmidstLocationPush/Info.plist",
+        "INFOPLIST_KEY_CFBundleDisplayName": "Amidst Live Requests",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "",
+        "IPHONEOS_DEPLOYMENT_TARGET": "15.0",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/Frameworks",
+          "@executable_path/../../Frameworks",
+        ],
+        "MARKETING_VERSION": "1.1.78",
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.bensanzone.amidst.AmidstLocationPush",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SDKROOT": "iphoneos",
+        "SKIP_INSTALL": "YES",
+        "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
+        "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
+        "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
+        "SWIFT_EMIT_LOC_STRINGS": "YES",
+        "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
+        "SWIFT_VERSION": "5.0",
+        "TARGETED_DEVICE_FAMILY": "1,2",
+        "VALIDATE_PRODUCT[config=Release]": "YES",
       },
     },
   ],
@@ -165,5 +236,5 @@
     "XROS_DEPLOYMENT_TARGET": "27.2",
   },
   "last-upgrade": "27.0",
-  "last-swift-update": "27.0",
+  "last-swift-update": "27.2",
 }

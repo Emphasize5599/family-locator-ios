@@ -105,6 +105,7 @@ final class AppModel: ObservableObject {
             }
             if oldValue.liveRequestsEnabled != accountPreferences.liveRequestsEnabled {
                 applyLiveMode()
+                updatePushRegistration() // location pushes only while Live Requests is on
                 if phase == .signedIn { Task { await shareCurrentLocation() } }
             }
             if phase == .signedIn { scheduleBackup() }
@@ -506,8 +507,10 @@ final class AppModel: ObservableObject {
     func logOut() {
         if let credentials {
             let relay = pushRelay
+            relay.stopLocationPushes()
             Task { await relay.unregister(credentials) }
         }
+        SharedContainer.clearSettings()
         RequestNotifications.clear()
         openRequestsFromNotification = false
         RefreshDelegate.cancel()
@@ -575,16 +578,25 @@ final class AppModel: ObservableObject {
     /// Private: remove this iPhone from the relay. Safe to call often.
     func updatePushRegistration() {
         guard phase == .signedIn, let credentials, !ScreenshotTour.isEnabled else { return }
+        // The Location Push extension reads this copy (it can't see the app's own settings).
+        SharedContainer.liveRequestsEnabled = liveRequestsEnabled
+        let relay = pushRelay
         if notificationDelivery == .fast {
             UIApplication.shared.registerForRemoteNotifications()
+            if liveRequestsEnabled {
+                relay.startLocationPushes { [weak self] in self?.pushTokenChanged(nil) }
+            } else {
+                relay.stopLocationPushes()
+            }
+        } else {
+            relay.stopLocationPushes()
         }
-        let relay = pushRelay
         Task { await relay.sync(credentials) }
     }
 
-    /// iOS issued (or reissued) this iPhone's APNs token.
-    func pushTokenChanged(_ token: Data) {
-        pushRelay.apnsToken = token
+    /// iOS issued (or reissued) this iPhone's APNs token, or (nil) its location push token changed.
+    func pushTokenChanged(_ token: Data?) {
+        if let token { pushRelay.apnsToken = token }
         guard phase == .signedIn, let credentials else { return }
         let relay = pushRelay
         Task { await relay.sync(credentials) }

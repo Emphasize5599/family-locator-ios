@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Receives APNs location pushes (Live Requests while Amidst is closed). -->
+	<key>com.apple.developer.location.push</key>
+	<true/>
+	<!-- Reads the account and friend list the app shares with it (Shared/Storage.swift: SharedContainer). -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.bensanzone.amidst</string>
+	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.bensanzone.amidst.shared</string>
+	</array>
+</dict>
+</plist>

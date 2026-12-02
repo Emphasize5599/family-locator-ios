@@ -1,3 +1,4 @@
+import CoreLocation
 import CryptoKit
 import Foundation
 
@@ -35,6 +36,32 @@ enum NotificationDelivery: String, CaseIterable, Identifiable, Sendable {
 
     /// The latest APNs token from iOS (set by the app delegate).
     var apnsToken: Data?
+    /// The location push token, while Live Requests is on (see AmidstLocationPush).
+    private(set) var locationToken: Data?
+    private let locationManager = CLLocationManager()
+    private var monitoringLocationPushes = false
+
+    /// Starts location pushes, so the Location Push extension can answer Live Requests while Amidst is closed.
+    /// `onToken` runs when iOS hands over a new token. Needs the Location Push entitlement; without it (or on
+    /// a simulator) iOS returns an error and Live Requests fall back to an ordinary background push.
+    func startLocationPushes(onToken: @escaping () -> Void) {
+        guard !monitoringLocationPushes else { return }
+        monitoringLocationPushes = true
+        locationManager.startMonitoringLocationPushes { [weak self] token, _ in
+            DispatchQueue.main.async {
+                guard let self, let token, token != self.locationToken else { return }
+                self.locationToken = token
+                onToken()
+            }
+        }
+    }
+
+    func stopLocationPushes() {
+        guard monitoringLocationPushes else { return }
+        monitoringLocationPushes = false
+        locationManager.stopMonitoringLocationPushes()
+        locationToken = nil
+    }
 
     /// Debug builds from Xcode use Apple's sandbox; TestFlight and the App Store use production.
     static var environment: String {
@@ -63,7 +90,8 @@ enum NotificationDelivery: String, CaseIterable, Identifiable, Sendable {
             return
         }
         guard let token = apnsToken else { return }
-        let body: [String: String] = ["service": "apns", "token": token.hexString, "environment": Self.environment]
+        var body: [String: String] = ["service": "apns", "token": token.hexString, "environment": Self.environment]
+        if let locationToken { body["locationToken"] = locationToken.hexString }
         let signature = "\(credentials.userID.hexString) \(Self.deviceID) \(body.sorted { $0.key < $1.key })"
         guard UserDefaults.standard.string(forKey: Self.registeredKey) != signature else { return }
         let path = "/v1/users/\(credentials.userID.hexString)/devices/\(Self.deviceID)"

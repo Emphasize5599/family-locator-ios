@@ -23,6 +23,18 @@ nonisolated enum SharedContainer {
     static var directory: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
     }
+
+    private static let liveRequestsKey = "liveRequestsEnabled"
+
+    /// The app's Live Requests setting, copied here so the extension honours it. Missing means "don't answer".
+    static var liveRequestsEnabled: Bool {
+        get { UserDefaults(suiteName: appGroup)?.object(forKey: liveRequestsKey) as? Bool ?? false }
+        set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: liveRequestsKey) }
+    }
+
+    static func clearSettings() {
+        UserDefaults(suiteName: appGroup)?.removeObject(forKey: liveRequestsKey)
+    }
 }
 
 nonisolated enum CredentialStore {
