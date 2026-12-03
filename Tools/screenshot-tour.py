@@ -10,13 +10,17 @@ import time
 import uuid
 import zipfile
 
+from tour_gallery import gallery
+
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = 'com.bensanzone.amidst'
 SCENES = ['onboarding', 'map', 'map-many-friends', 'map-folders', 'map-folders-open', 'map-folders-open-long', 'map-folders-open-rename', 'friend-overlap', 'friend', 'friend-status', 'sharing-overview', 'friend-temporary-share', 'friend-short-name', 'friend-two-line-name', 'friend-long-name', 'friend-updated', 'friend-unsupported', 'friend-contact-photo', 'add-friend', 'add-friend-share', 'profile-nickname', 'requests', 'requests-empty',
           'safety-number', 'timed-share', 'friend-nickname', 'friend-nickname-scroll', 'account', 'settings', 'settings-support', 'settings-nickname', 'notices', 'avatar-crop',
           'blocked-users', 'blocked-empty', 'delete-account', 'store-bridge-south', 'store-bridge-midspan',
           'store-bridge-north', 'store-central-park', 'store-westminster', 'store-griffith-park', 'store-requests']
-SCENES += ['friend-temporary-share-selected', 'permissions']
+SCENES += ['friend-temporary-share-selected', 'friend-temporary-active', 'permissions',
+           'invite-modes', 'friend-photo', 'linked-contact', 'timed-share-end-time', 'timed-share-duration']
+MENU_SCENES = [scene for scene in SCENES if not scene.startswith('store-')]
 SHOWCASE_STEPS = ['map', 'friend', 'folder', 'requests', 'invite', 'timed', 'wheel', 'duration', 'android']
 SCENES += [f'{location}-{step}' for location in ['store-central-park', 'store-highway'] for step in SHOWCASE_STEPS]
 # App Store gallery panels, rendered in the app (Views/StoreGallery.swift).
@@ -35,30 +39,6 @@ def sim(*args, **kwargs):
     return run('xcrun', 'simctl', *args, **kwargs)
 
 
-def gallery(out, captures):
-    data = json.dumps(captures).replace('</', '<\\/')
-    page = '''<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width"><title>Family Locator UI tour</title>
-<style>body{font:16px system-ui;margin:24px;background:#15181d;color:#eee}input,button,a{font:inherit}
-a{color:#80bfff}input{padding:10px;width:min(90%,440px)}#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px}figure{margin:16px 0}img{width:100%;max-width:420px;border-radius:16px}figcaption{padding:8px}button{padding:10px;margin:8px}#single{text-align:center}#single img{max-height:78vh;width:auto;max-width:95%}</style>
-<h1>Family Locator UI tour</h1><p>Fictional demo data • native iOS screens • Debug only</p>
-<p><a href="index.html">Gallery</a> · <a href="viewer.html">One screen at a time</a></p>
-<input id="search" aria-label="Filter screenshots" placeholder="Filter by screen, theme, or text size">
-<div id="grid"></div><div id="single" hidden><button id="prev">← Previous</button><button id="next">Next →</button><h2 id="label"></h2><img id="screen" alt=""></div>
-<script>const shots=CAPTURES;let filtered=shots,index=0;const viewing=location.pathname.endsWith('viewer.html');
-const grid=document.querySelector('#grid'),single=document.querySelector('#single');
-function render(){grid.replaceChildren();grid.hidden=viewing;single.hidden=!viewing;
-if(viewing){const s=filtered[index];document.querySelector('#label').textContent=s?s.title:'No matching screens';document.querySelector('#screen').src=s?s.file:'';document.querySelector('#screen').alt=s?s.title:'';return;}
-filtered.forEach(s=>{const f=document.createElement('figure'),a=document.createElement('a'),im=document.createElement('img'),c=document.createElement('figcaption');a.href='viewer.html#'+shots.indexOf(s);im.src=s.file;im.alt=s.title;im.loading='lazy';c.textContent=s.title;a.append(im);f.append(a,c);grid.append(f);});}
-function step(n){if(filtered.length){index=(index+n+filtered.length)%filtered.length;render();}}
-document.querySelector('#prev').onclick=()=>step(-1);document.querySelector('#next').onclick=()=>step(1);
-document.onkeydown=e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1);};
-document.querySelector('#search').oninput=e=>{filtered=shots.filter(s=>s.title.toLowerCase().includes(e.target.value.toLowerCase()));index=0;render();};
-index=Math.min(Math.max(0,Number(location.hash.slice(1))||0),shots.length-1);render();</script></html>'''.replace('CAPTURES', data)
-    (out / 'index.html').write_text(page)
-    (out / 'viewer.html').write_text(page)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('out', nargs='?', default='/private/tmp/zood-ui-tour')
@@ -66,14 +46,16 @@ def main():
     parser.add_argument('--device', help='Optional simulator UUID; otherwise a dedicated tour simulator is created/reused')
     parser.add_argument('--derived-data', default='/private/tmp/zood-tour-derived')
     parser.add_argument('--scenes', default=','.join(SCENES))
+    parser.add_argument('--menus', action='store_true', help='Capture all app menus and regular app scenes')
     parser.add_argument('--variants', default='light,dark,large-text')
+    parser.add_argument('--wait-for-ready-file', type=Path, help='Pause after launch until this file is created')
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--shutdown', action='store_true',
                         help='Shut the simulator down afterwards. By default it stays booted (and keeps its pose, such as '
                              'a closed iPhone Duo) for the next capture; the next run still shuts down any other simulator.')
     parser.add_argument('--append', action='store_true', help='Retain existing captures while updating selected scenes/variants')
     args = parser.parse_args()
-    scenes = args.scenes.split(',')
+    scenes = MENU_SCENES if args.menus else args.scenes.split(',')
     variants = args.variants.split(',')
     if set(scenes) - set(SCENES) - WIDE_GALLERIES or set(variants) - {'light', 'dark', 'large-text'}:
         parser.error('Unknown scene or variant')
@@ -119,7 +101,7 @@ def main():
                             '-derivedDataPath', str(derived), 'CODE_SIGNING_ALLOWED=NO', *device_family, 'build'],
                            stdout=log, stderr=subprocess.STDOUT, check=True)
     app = derived / 'Build/Products/Debug-iphonesimulator/Amidst.app'
-    sim('install', device, str(app))
+    sim('install', device, str(app), timeout=180)
     container = Path(sim('get_app_container', device, BUNDLE, 'data'))
     ready = container / 'Documents/tour-ready.txt'
     previous_appearance = sim('ui', device, 'appearance', check=False)
@@ -130,6 +112,10 @@ def main():
     sim('launch', '--terminate-running-process', device, BUNDLE,
         env=dict(os.environ, SIMCTL_CHILD_ZOOD_SCREENSHOT_TOUR=scenes[0]))
     try:
+        if args.wait_for_ready_file:
+            print(f'Tour app launched. Waiting for {args.wait_for_ready_file}', flush=True)
+            while not args.wait_for_ready_file.is_file():
+                time.sleep(1)
         sim('status_bar', device, 'override', '--time', '9:41', '--dataNetwork', 'wifi',
             '--wifiMode', 'active', '--wifiBars', '3', '--batteryState', 'charged', '--batteryLevel', '100')
         for variant in variants:
@@ -173,7 +159,7 @@ def main():
         finally:
             if args.shutdown:
                 sim('shutdown', device, check=False)
-    gallery(out, captures)
+    gallery(out, captures, 'iOS')
     (out / 'manifest.json').write_text(json.dumps({'device': device, 'captures': captures, 'failures': failures}, indent=2))
     with zipfile.ZipFile(out / 'family-locator-ui-tour.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
         for name in ['index.html', 'viewer.html', 'manifest.json']:

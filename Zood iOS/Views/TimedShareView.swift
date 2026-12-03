@@ -21,7 +21,7 @@ struct TimedShareView: View {
 
     var body: some View {
         // Shared sheet chrome (title, Done, measured height), like Pending Requests.
-        ContentFittedSheet(title: "Timed Sharing", showsFilledDoneButton: true) {
+        ContentFittedSheet(title: "Timed Sharing") {
                 VStack(spacing: Spacing.xLarge) {
                     VStack(spacing: Spacing.small) {
                         Text("Temporarily share your location with someone that doesn't have the app by sending them a link.")
@@ -34,7 +34,7 @@ struct TimedShareView: View {
                         Label("Share my location", systemImage: "location.fill")
                             .font(.headline)
                     }
-                    .tint(.zoodGreen)
+                    .tint(.zoodGreenFill)
                     .padding(Spacing.large)
                     .cardSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
@@ -312,8 +312,9 @@ struct TemporaryFriendShareEditor: View {
     }
 
     private func timeRow(_ title: LocalizedStringKey, field: Field, end: Date?, duration: TimeInterval?) -> some View {
-        HStack {
+        HStack(alignment: .center, spacing: Spacing.small) {
             Text(title)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button {
                 withAnimation(.easeInOut(duration: 0.22)) {
@@ -322,16 +323,20 @@ struct TemporaryFriendShareEditor: View {
                     error = nil
                 }
             } label: {
-                Group {
+                HStack(alignment: .center, spacing: Spacing.tight) {
+                    if end != nil || duration != nil {
+                        Image(systemName: "pencil.circle")
+                            .accessibilityHidden(true)
+                    }
                     if let duration {
                         let minutes = Int(duration) / 60
                         Text(DateComponentsFormatter.localizedString(
                             from: DateComponents(day: minutes / 1440, hour: (minutes / 60) % 24, minute: minutes % 60), unitsStyle: .abbreviated
                         ) ?? TimedShare.shortLabel(duration))
                     } else if let end {
-                        Text(end, format: Date.FormatStyle.amidstDateTime)
+                        dateAndTime(end)
                     } else {
-                        Text("Choose")
+                        Text("Choose…")
                     }
                 }
                 .multilineTextAlignment(.trailing)
@@ -339,6 +344,28 @@ struct TemporaryFriendShareEditor: View {
             .prominentActionStyle(tint: .blue)
             .controlSize(.small)
             .accessibilityLabel(Text(title))
+            .accessibilityValue(end == nil && duration == nil ? Text("Choose…") :
+                duration.map { Text(TimedShare.shortLabel($0)) } ??
+                end.map { Text($0, format: Date.FormatStyle.amidstDateTime) } ?? Text(""))
+        }
+    }
+
+    @ViewBuilder
+    private func dateAndTime(_ value: Date) -> some View {
+        let date = value.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().year())
+        let time = value.formatted(date: .omitted, time: .shortened)
+        let stacked = VStack(alignment: .trailing, spacing: 0) {
+            Text(date)
+            Text("at \(time)").fixedSize(horizontal: true, vertical: false)
+        }
+        if #available(iOS 16, *) {
+            ViewThatFits(in: .horizontal) {
+                Text("\(date) at \(time)").fixedSize(horizontal: true, vertical: false)
+                stacked.fixedSize(horizontal: true, vertical: false)
+                stacked
+            }
+        } else {
+            stacked
         }
     }
 

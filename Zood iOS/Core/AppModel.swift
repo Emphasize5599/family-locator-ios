@@ -220,7 +220,19 @@ final class AppModel: ObservableObject {
         if scene.hasPrefix("friend-temporary-share") {
             fixture.sendingBoxID = nil
         }
-        if scene == "sharing-overview" {
+        if scene == "friend-temporary-active" {
+            let now = Date()
+            fixture.sendingBoxID = nil
+            fixture.outgoingTemporaryShare = TemporaryFriendShare(
+                box: Data(repeating: 13, count: 16), startsAt: now,
+                endsAt: now.addingTimeInterval(3600), visibleUntil: now.addingTimeInterval(3600)
+            )
+            fixture.incomingTemporaryShare = TemporaryFriendShare(
+                box: Data(repeating: 14, count: 16), startsAt: now,
+                endsAt: now.addingTimeInterval(5400), visibleUntil: now.addingTimeInterval(5400)
+            )
+        }
+        if ["sharing-overview", "timed-share-end-time", "timed-share-duration"].contains(scene) {
             timedShare = TimedShare(keyPair: ScreenshotTour.credentials.keyPair, boxID: Data(repeating: 0, count: 16),
                                    expiresAt: Date().addingTimeInterval(1800), countdownStart: Date())
         }

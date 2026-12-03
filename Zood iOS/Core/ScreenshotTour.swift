@@ -161,6 +161,7 @@ struct ScreenshotTourView: View {
 
     var body: some View {
         ScreenshotTourSceneView(request: request)
+            .id(request.token)
             .dynamicTypeSize(request.largeText ? maxTextSize : .large)
             .allowsHitTesting(ProcessInfo.processInfo.environment["ZOOD_TOUR_INTERACTIVE"] == "1")
             .task {
@@ -206,7 +207,7 @@ private struct ScreenshotTourSceneView: View {
             sheetAppeared = false
             do { try await Task.sleep(nanoseconds: 450_000_000) } catch { return }
             let needsSheet = StoreTourScene(scene: scene).map { $0 == .requests || ["requests", "invite", "timed", "wheel", "duration"].contains(showcaseStep) } ??
-                !["map", "map-many-friends", "map-folders", "map-folders-open", "map-folders-open-long", "map-folders-open-medium", "map-folders-open-rename", "friend-overlap", "friend", "friend-status", "sharing-overview", "friend-short-name", "friend-two-line-name", "friend-long-name", "friend-updated", "friend-unsupported", "friend-contact-photo", "friend-nickname", "friend-nickname-scroll", "onboarding", "permissions"].contains(scene)
+                !["map", "map-many-friends", "map-folders", "map-folders-open", "map-folders-open-long", "map-folders-open-medium", "map-folders-open-rename", "friend-overlap", "friend", "friend-status", "friend-temporary-active", "sharing-overview", "friend-short-name", "friend-two-line-name", "friend-long-name", "friend-updated", "friend-unsupported", "friend-contact-photo", "friend-nickname", "friend-nickname-scroll", "onboarding", "permissions"].contains(scene)
             showingSheet = needsSheet
             if needsSheet {
                 for _ in 0..<50 {
@@ -251,6 +252,13 @@ private struct ScreenshotTourSceneView: View {
             case "requests", "requests-empty", "store-requests": RequestsView()
             case "safety-number": SafetyNumberView(friend: ScreenshotTour.friend)
             case "timed-share": TimedShareView()
+            case "timed-share-end-time", "timed-share-duration":
+                TimedShareView(showsPicker: true, pickerMode: scene.hasSuffix("duration") ? .duration : .endTime)
+            case "invite-modes": InviteModeView()
+            case "linked-contact":
+                if let friend = model.friends.first { ContactLinkView(friendID: friend.id) }
+            case "friend-photo":
+                if let friend = model.friends.first { FriendPhotoView(friendID: friend.id) }
             case "settings", "settings-support", "settings-nickname": SettingsView()
             case "notices": CompatNavigationStack { NoticesView() }
             case "avatar-crop":

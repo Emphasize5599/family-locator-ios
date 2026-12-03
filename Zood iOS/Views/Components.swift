@@ -4,19 +4,24 @@ import SwiftUI
 /// on the map, so every screen looks and behaves the same.
 extension Color {
     // Icon hues, adjusted for contrast in text and controls on system backgrounds.
-    static let zoodBlue = adaptive(light: 0x17679C, dark: 0x70BCF3)
+    static let zoodBlue = adaptive(light: 0x17679C, dark: 0x82BAEE)
     static let zoodBlueDark = zoodBlue
-    static let zoodBlueFill = adaptive(light: 0x17679C, dark: 0x2E78AB)
+    // Button colours: the tint under every button's label (Liquid Glass tint on iOS 26+, solid fill before), in
+    // both light and dark mode. Labels and icons on them are white (see ActionTint).
+    static let zoodBlueFill = Color(uiColor: UIColor(rgb: 0x82BAEE))
+    static let zoodGreenFill = Color(uiColor: UIColor(rgb: 0xABD381))
+    static let zoodYellowFill = Color(uiColor: UIColor(rgb: 0xF1D084))
+    static let zoodRedFill = Color(uiColor: UIColor(rgb: 0xEE9899))
     static let zoodBlueButtonForeground = Color.white
-    static let zoodGreenFill = adaptive(light: 0x27682B, dark: 0x386E2A)
-    static let zoodYellowFill = adaptive(light: 0x795604, dark: 0x876006)
-    static let zoodRedFill = adaptive(light: 0xB42D30, dark: 0xAF383D)
+    /// The map's own icon buttons (Settings, My location): the darker blue in light mode only.
+    static let mapIconBlue = adaptive(light: 0x17679C, dark: 0x82BAEE)
     static let zoodNavy = Color(uiColor: UIColor(rgb: 0x2B4969))
     static let zoodGreen = adaptive(light: 0x27682B, dark: 0xA0D477)
     static let zoodYellow = adaptive(light: 0x795604, dark: 0xFFE091)
     static let zoodRed = adaptive(light: 0xB42D30, dark: 0xFF8080)
     static let zoodOrange = Color(uiColor: UIColor(rgb: 0xA85924))
-    static let floatingAccent = zoodBlue
+    /// Icons on other glass circles (timed-share − and +): the button blue in both modes.
+    static let floatingAccent = zoodBlueFill
 
     private static func adaptive(light: UInt32, dark: UInt32) -> Color {
         Color(uiColor: UIColor { traits in

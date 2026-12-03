@@ -504,7 +504,7 @@ struct FriendPanel: View {
                         .multilineTextAlignment(.trailing)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                .tint(.zoodGreen)
+                .tint(.zoodGreenFill)
             }
         }
     }
@@ -523,8 +523,7 @@ struct FriendPanel: View {
             Image(systemName: "arrow.clockwise")
                 .font(.title2.weight(.semibold))
                 .frame(width: 52, height: 52)
-                .background(Color.zoodBlueFill, in: Circle())
-                .foregroundStyle(Color.zoodBlueButtonForeground)
+                .actionCircle(tint: .blue)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Refresh location")

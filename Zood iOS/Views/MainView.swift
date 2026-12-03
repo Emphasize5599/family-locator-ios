@@ -152,10 +152,8 @@ struct MainView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
 
                 VStack(spacing: Spacing.medium) {
-                    if model.isConnected && !model.location.hasAnyPermission && !ScreenshotTour.isStoreScene {
-                        banner("Location access is off, so family can't see you.", systemImage: "location.slash")
-                            .frame(maxWidth: Self.maxPanelWidth)
-                            .onTapGesture { model.location.requestPermission() }
+                    if showsLocationAccessNotice && !hasOpenMapCard {
+                        locationAccessNotice
                     }
                     BackgroundRefreshView()
                         .padding(.horizontal, Spacing.medium)
@@ -236,15 +234,20 @@ struct MainView: View {
                 .animation(.spring(response: 0.35, dampingFraction: 0.85), value: model.timedShare != nil)
             }
             .overlayPreferenceValue(MapCardBounds.self) { bounds in
-                if showsConnectionNotice, hasOpenMapCard, !bounds.isEmpty {
+                if hasOpenMapCard, !bounds.isEmpty, showsConnectionNotice || showsLocationAccessNotice {
                     GeometryReader { proxy in
                         let cardTop = bounds.map { proxy[$0].minY }.min() ?? 0
-                        connectionNotice
-                            .padding(.horizontal, Spacing.large)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                            .padding(.bottom, max(0, proxy.size.height - cardTop + Spacing.medium))
+                        Group {
+                            if showsConnectionNotice {
+                                connectionNotice.allowsHitTesting(false)
+                            } else {
+                                locationAccessNotice
+                            }
+                        }
+                        .padding(.horizontal, Spacing.large)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, max(0, proxy.size.height - cardTop + Spacing.medium))
                     }
-                    .allowsHitTesting(false)
                 }
             }
             .onPreferenceChange(FriendCardFrame.self) { friendCardFrame = $0 }
@@ -315,7 +318,7 @@ struct MainView: View {
                 if scene.hasSuffix("-android"), let friend = model.friends.first(where: { $0.device?.platform == .android }) { select(friend) }
                 if scenario == .westminster || scene.hasSuffix("-folder") { openFolderID = model.friendFolders.first?.id }
             }
-            if ["friend", "friend-status", "friend-short-name", "friend-two-line-name", "friend-long-name", "friend-updated", "friend-unsupported", "friend-contact-photo", "friend-nickname"].contains(tourScene ?? ""), let friend = model.friends.first { select(friend) }
+            if ["friend", "friend-status", "friend-temporary-active", "friend-short-name", "friend-two-line-name", "friend-long-name", "friend-updated", "friend-unsupported", "friend-contact-photo", "friend-nickname"].contains(tourScene ?? ""), let friend = model.friends.first { select(friend) }
             if tourScene == "friend-nickname-scroll", let friend = model.friends.last { select(friend) }
             if tourScene?.hasPrefix("map-folders-open") == true { openFolderID = model.friendFolders.first?.id }
             if tourScene == "map-folders-open-rename", let folder = model.friendFolders.first {
@@ -427,7 +430,7 @@ struct MainView: View {
         circleButton(label: label, action: action) {
             Image(systemName: systemImage)
                 .font(.title3)
-                .foregroundStyle(Color.floatingAccent)
+                .foregroundStyle(Color.mapIconBlue)
         }
     }
 
@@ -496,7 +499,7 @@ struct MainView: View {
                 }
                 .font(.title2.weight(.semibold))
                 .frame(width: 52, height: 52)
-                .background(Color.zoodBlueFill, in: Circle())
+                .actionCircle(tint: .blue)
                 Text("Requests").font(.caption)
             }
         }
@@ -512,8 +515,7 @@ struct MainView: View {
                 Image(systemName: "plus")
                     .font(.title2.weight(.semibold))
                     .frame(width: 52, height: 52)
-                    .background(Color.zoodBlueFill, in: Circle())
-                    .foregroundStyle(Color.zoodBlueButtonForeground)
+                    .actionCircle(tint: .blue)
                 Text("Add").font(.caption)
             }
         }
@@ -730,6 +732,16 @@ struct MainView: View {
     /// window yet should keep the iPhone's card position. It's fixed for the life of the app, so reading it once is fine.
     private static let isPad = UIDevice.current.userInterfaceIdiom == .pad
     private var cardFollowsTile: Bool { splitsBar && Self.isPad }
+
+    private var showsLocationAccessNotice: Bool {
+        model.isConnected && !model.location.hasAnyPermission && !ScreenshotTour.isStoreScene
+    }
+
+    private var locationAccessNotice: some View {
+        banner("Location access is off, so family can't see you.", systemImage: "location.slash")
+            .frame(maxWidth: Self.maxPanelWidth)
+            .onTapGesture { model.location.requestPermission() }
+    }
 
     /// The open map area a selected friend is centred in (see `MapFocusArea`). `geometry` is this screen's safe area.
     private func mapFocusArea(_ geometry: GeometryProxy) -> MapFocusArea {

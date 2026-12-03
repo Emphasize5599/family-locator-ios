@@ -73,9 +73,10 @@ extension View {
         }
     }
 
-    /// Filled actions use Amidst's palette and the same treatment on every supported iOS version.
+    /// Every action and Done button: Amidst's blue, green, red or yellow under a white label, as tinted Liquid Glass
+    /// on iOS 26+ and a solid fill before (see `ProminentAction`).
     func prominentActionStyle(tint: FilledActionTint) -> some View {
-        buttonStyle(FilledActionButtonStyle(tint: tint))
+        modifier(ProminentAction(tint: tint))
     }
 
     /// `onChange` without the iOS 17 deprecation warning, back to iOS 15.
@@ -165,7 +166,6 @@ private struct FittedDetent: ViewModifier {
 struct ContentFittedSheet<Content: View>: View {
     let title: LocalizedStringKey
     var showsCloseButton = false
-    var showsFilledDoneButton = false
     var backAction: (() -> Void)?
     @ViewBuilder var content: () -> Content
     @Environment(\.dismiss) private var dismiss
@@ -198,12 +198,11 @@ struct ContentFittedSheet<Content: View>: View {
                         Spacer()
                         if showsCloseButton {
                             CloseButton { dismiss() }.frame(minWidth: 44, minHeight: 44)
-                        } else if showsFilledDoneButton {
+                        } else {
+                            // Every Done looks the same: the blue action button (see prominentActionStyle).
                             Button("Done") { dismiss() }
                                 .prominentActionStyle(tint: .blue)
                                 .frame(minHeight: 44)
-                        } else {
-                            Button("Done") { dismiss() }.frame(minHeight: 44)
                         }
                     }
                     content()
@@ -255,7 +254,56 @@ enum FilledActionTint {
         }
     }
 
-    var foreground: Color { self == .blue ? .zoodBlueButtonForeground : .white }
+    /// Labels and icons on a tinted button are always white; the tint carries the colour.
+    var foreground: Color { .white }
+}
+
+/// Whether to draw Liquid Glass (iOS 26+, unless a Debug run forces the legacy look).
+var usesLiquidGlass: Bool {
+    if #available(iOS 26, *) { return !LegacyStyle.isForced }
+    return false
+}
+
+/// Tinted Liquid Glass with a white label on iOS 26+, like Apple's own prominent buttons. Older iOS gets the same
+/// colour as a solid fill, also with a white label.
+private struct ProminentAction: ViewModifier {
+    let tint: FilledActionTint
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *), !LegacyStyle.isForced {
+            content
+                .buttonStyle(.glassProminent)
+                .tint(tint.fill)
+                .foregroundStyle(tint.foreground)
+                .fontWeight(.semibold)
+        } else {
+            content.buttonStyle(FilledActionButtonStyle(tint: tint))
+        }
+    }
+}
+
+/// A round icon button's surface: tinted Liquid Glass on iOS 26+, a solid colour circle before. The icon is white.
+private struct ActionCircle: ViewModifier {
+    let tint: FilledActionTint
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *), !LegacyStyle.isForced {
+            content
+                .foregroundStyle(tint.foreground)
+                .glassEffect(.regular.tint(tint.fill).interactive(), in: Circle())
+        } else {
+            content
+                .foregroundStyle(tint.foreground)
+                .background(tint.fill, in: Circle())
+        }
+    }
+}
+
+extension View {
+    /// The surface for a round icon button (Requests, Add, Refresh): see `ActionCircle`.
+    func actionCircle(tint: FilledActionTint) -> some View {
+        modifier(ActionCircle(tint: tint))
+    }
 }
 
 private struct FilledActionButtonStyle: ButtonStyle {

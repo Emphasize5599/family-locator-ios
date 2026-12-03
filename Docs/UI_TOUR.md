@@ -83,3 +83,9 @@ swift Tools/store-gallery-flatten.swift \
 When the Xcode assistant runs a tour, it also creates a named **Family Locator Screenshot Tour** device-interaction session and captures scenes through Xcode's runtime tools. This is the same side-panel presentation used by **Verify Compact Safety UI**. The assistant follows `AGENTS.md` to provide these captures; the HTML/ZIP is a portable companion.
 
 The Python CLI and GitHub Actions do not themselves have access to Xcode's assistant-only side-panel tools. To publish an already installed tour there, start a device-interaction session on the tour simulator, launch Debug with `ZOOD_SCREENSHOT_TOUR=map`, write `{scene, token, largeText}` to the app's `Documents/tour-request.json`, wait for `tour-ready.txt` to match the unique token, then capture with `DeviceInteractionSynthesize`. Use the device-interaction skill and close the session afterward. Capture coverage in the panel must be reported accurately if a runtime tool fails.
+
+For a supervised capture, pass `--wait-for-ready-file /private/tmp/amidst-ios-ready` to the iOS runner with a path that does not exist yet. The runner opens the fixture app and waits for that file before taking screenshots.
+
+For Android, install the GitHub Debug APK on the dedicated `family-layout-tour` emulator. Run `python3 Tools/android-screenshot-tour.py /private/tmp/amidst-android-tour --serial emulator-5554 --wait-for-ready-file /private/tmp/amidst-android-ready` with the emulator's actual serial. It captures the fictional friend and sharing screens in both appearances and writes a ZIP.
+
+Use `--menus` on iOS to cover the app menus, sharing flows, friend cards, settings, and onboarding without the marketing layouts. The Android ZIP now includes the same searchable gallery and single-image viewer as iOS. Both archives include a manifest with scene names and capture failures.

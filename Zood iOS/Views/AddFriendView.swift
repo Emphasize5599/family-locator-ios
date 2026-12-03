@@ -191,7 +191,7 @@ struct AddFriendView: View {
     }
 }
 
-private struct InviteModeView: View {
+struct InviteModeView: View {
     @EnvironmentObject private var model: AppModel
     @State private var shareText: String?
     @State private var showingShareSheet = false

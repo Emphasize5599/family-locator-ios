@@ -480,7 +480,7 @@ struct DefaultSharingToggle: View {
         Toggle(isOn: Binding(get: { model.sharesWithNewFriends }, set: { model.sharesWithNewFriends = $0 })) {
             Text("Share with New Friends")
         }
-        .tint(.zoodGreen)
+        .tint(.zoodGreenFill)
     }
 }
 
@@ -560,7 +560,7 @@ private struct CentralParkAppearancePreview: View {
     private func previewButton(_ symbol: String) -> some View {
         Image(systemName: symbol)
             .font(.headline)
-            .foregroundStyle(Color.floatingAccent)
+            .foregroundStyle(Color.mapIconBlue) // previews the map's own Settings / My location buttons
             .frame(width: 42, height: 42)
             .floatingSurface(in: Circle())
             .accessibilityHidden(true)
