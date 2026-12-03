@@ -6,6 +6,8 @@ struct RequestsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var error: String?
     @State private var busy = false
+    @State private var expandedRequestID: Data?
+    @ScaledMetric(relativeTo: .subheadline) private var actionHeight: CGFloat = 48
     /// A Deny or Block waiting for confirmation.
     @State private var decision: RequestDecision?
 
@@ -45,30 +47,25 @@ struct RequestsView: View {
                                 }
                             }
                         }
+                        let shareOnApproval = model.sharesWithNewFriends && request.requiresFreshOffer != true
                         HStack(spacing: Spacing.tight) {
-                            let shareOnApproval = model.sharesWithNewFriends && request.requiresFreshOffer != true
                             if shareOnApproval {
                                 acceptAndShare(request)
+                                    .layoutPriority(1)
                             } else {
-                                Button("Accept") { accept(request, shareBack: false) }
-                                    .prominentActionStyle(tint: .green)
+                                requestButton("Accept", tint: .green) { accept(request, shareBack: false) }
                             }
-                            Button(role: .destructive) { decision = RequestDecision(request: request, block: false) } label: {
-                                Text("Deny")
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.72)
-                                    .frame(maxWidth: .infinity, minHeight: 36)
+                            requestButton("Deny", tint: .red, role: .destructive) {
+                                decision = RequestDecision(request: request, block: false)
                             }
-                            .prominentActionStyle(tint: .red)
-                            Button(role: .destructive) { decision = RequestDecision(request: request, block: true) } label: {
-                                Text("Block")
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.72)
-                                    .frame(maxWidth: .infinity, minHeight: 36)
+                            requestButton("Block", tint: .red, role: .destructive) {
+                                decision = RequestDecision(request: request, block: true)
                             }
-                            .prominentActionStyle(tint: .red)
                         }
-                        .controlSize(.small)
+                        if shareOnApproval, expandedRequestID == request.id {
+                            requestButton("Accept Only", tint: .green) { accept(request, shareBack: false) }
+                                .transition(.opacity)
+                        }
                     }
                     .padding(Spacing.medium)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -95,32 +92,54 @@ struct RequestsView: View {
         }
     }
 
+    private func requestButton(_ title: LocalizedStringKey, tint: FilledActionTint, role: ButtonRole? = nil,
+                               action: @escaping () -> Void) -> some View {
+        Button(role: role, action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .padding(.horizontal, Spacing.tight)
+                .frame(maxWidth: .infinity)
+                .frame(height: actionHeight)
+                .foregroundStyle(tint.foreground)
+                .background(tint.fill, in: RoundedRectangle(cornerRadius: 12))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     private func acceptAndShare(_ request: PendingRequest) -> some View {
-        HStack(spacing: 0) {
+        let expanded = expandedRequestID == request.id
+        return HStack(spacing: 0) {
             Button {
                 accept(request, shareBack: true)
             } label: {
                 Text("Accept & Share")
                     .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
                     .padding(.horizontal, Spacing.small)
-                    .padding(.vertical, Spacing.tight)
-                    .frame(minHeight: 44)
+                    .frame(height: actionHeight)
                     .contentShape(Rectangle())
             }
             Rectangle()
-                .fill(FilledActionTint.green.foreground.opacity(0.3))
-                .frame(width: 1, height: 26)
+                .fill(.white.opacity(0.3))
+                .frame(width: 1, height: actionHeight * 0.55)
                 .accessibilityHidden(true)
-            Menu {
-                Button("Accept Only") { accept(request, shareBack: false) }
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    expandedRequestID = expanded ? nil : request.id
+                }
             } label: {
                 Image(systemName: "chevron.down")
                     .font(.caption.weight(.semibold))
-                    .frame(width: 44, height: 44)
+                    .rotationEffect(.degrees(expanded ? 180 : 0))
+                    .frame(width: 44, height: actionHeight)
                     .contentShape(Rectangle())
-                    .accessibilityLabel("More acceptance options")
             }
+            .accessibilityLabel("More acceptance options")
+            .accessibilityValue(expanded ? Text("Expanded") : Text("Collapsed"))
         }
         .font(.subheadline.weight(.semibold))
         .buttonStyle(.plain)

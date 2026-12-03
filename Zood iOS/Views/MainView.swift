@@ -735,6 +735,7 @@ struct MainView: View {
     private func mapFocusArea(_ geometry: GeometryProxy) -> MapFocusArea {
         let screen = geometry.frame(in: .global)
         var area = MapFocusArea(barTop: barTopGlobal)
+        area.unobstructedTop = screen.minY
         area.cardTop = selectedFriendID == nil ? nil : friendCardFrame?.minY
         if splitsBar {
             // iPad and the unfolded iPhone Duo: the card sits beside the open area, so centre to its right, and

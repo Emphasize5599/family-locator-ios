@@ -20,6 +20,7 @@ struct MapFocusArea: Equatable {
     var barTop: CGFloat?
     /// Top of the measured friend card, in window coordinates.
     var cardTop: CGFloat?
+    var unobstructedTop: CGFloat?
     /// The friend card's right edge, on wide layouts where the card sits beside the open area. Nil centres horizontally.
     var cardTrailing: CGFloat?
 }
@@ -159,12 +160,14 @@ struct FriendMapView: UIViewRepresentable {
             let bounds = map.bounds
             let barTop = focusArea.barTop.map { map.convert(CGPoint(x: 0, y: $0), from: nil).y } ?? bounds.maxY - 110
             let cardTop = focusArea.cardTop.map { map.convert(CGPoint(x: 0, y: $0), from: nil).y } ?? barTop
-            let bottom = min(bounds.maxY, max(bounds.minY, min(barTop, cardTop)))
+            let top = focusArea.unobstructedTop.map { map.convert(CGPoint(x: 0, y: $0), from: nil).y } ?? bounds.minY
+            let visibleTop = min(bounds.maxY, max(bounds.minY, top))
+            let bottom = min(bounds.maxY, max(visibleTop, min(barTop, cardTop)))
             let x = focusArea.cardTrailing.map {
                 let trailing = map.convert(CGPoint(x: $0, y: 0), from: nil).x
                 return (min(bounds.maxX, max(bounds.minX, trailing)) + bounds.maxX) / 2
             } ?? bounds.midX
-            return CGPoint(x: x, y: (bounds.minY + bottom) / 2)
+            return CGPoint(x: x, y: (visibleTop + bottom) / 2)
         }
 
         func updateCamera(on map: MKMapView, command: MapCommand?, selectedFriend: Friend?) {
@@ -179,6 +182,12 @@ struct FriendMapView: UIViewRepresentable {
 
             let loc = selectedFriend?.location
             if let command, command != lastCommand {
+                if selectedFriend != nil, focusArea.cardTop == nil {
+                    switch command.kind {
+                    case .focus, .recenter: return
+                    default: break
+                    }
+                }
                 lastCommand = command
                 switch command.kind {
                 case .northUp:
@@ -230,7 +239,7 @@ struct FriendMapView: UIViewRepresentable {
             }
         }
 
-        private func recenter(_ map: MKMapView, at point: MKMapPoint, animated: Bool = true) {
+        private func recenter(_ map: MKMapView, at point: MKMapPoint, animated: Bool = true, weight: Double = 1) {
             map.setUserTrackingMode(.none, animated: false)
             let desired = focusPoint(map)
             let displayed = map.convert(point.coordinate, toPointTo: map)
@@ -239,9 +248,9 @@ struct FriendMapView: UIViewRepresentable {
             guard CLLocationCoordinate2DIsValid(underTarget) else { return }
             let flattened = MKMapPoint(underTarget)
             let center = MKMapPoint(map.centerCoordinate)
-            let x = (center.x + horizontalDelta(from: flattened.x, to: point.x) + Self.globeWidth)
+            let x = (center.x + weight * horizontalDelta(from: flattened.x, to: point.x) + Self.globeWidth)
                 .truncatingRemainder(dividingBy: Self.globeWidth)
-            let y = min(Self.globeWidth, max(0, center.y + point.y - flattened.y))
+            let y = min(Self.globeWidth, max(0, center.y + weight * (point.y - flattened.y)))
             map.setCenter(MKMapPoint(x: x, y: y).coordinate, animated: animated && !UIAccessibility.isReduceMotionEnabled)
         }
 
@@ -321,17 +330,24 @@ struct FriendMapView: UIViewRepresentable {
             let width = frame?.width ?? flight.startWidth * pow(flight.endWidth / flight.startWidth, eased)
             let point = MKMapPoint(x: flight.start.x + (flight.end.x - flight.start.x) * along,
                                    y: flight.start.y + (flight.end.y - flight.start.y) * along)
-            if fraction >= 1 {
-                setViewport(map, center: flight.end, width: flight.endWidth, aspect: flight.aspect)
-                if flight.liftForCard { settledFriendScale = map.visibleMapRect.size.width / Double(map.bounds.width) }
-                stopFlight()
-                if flight.liftForCard, followedFriendID != nil, let lastFriendPoint {
-                    lastFollowFocusArea = focusArea
-                    recenter(map, at: lastFriendPoint, animated: false)
+            let finished = fraction >= 1
+            setViewport(map, center: finished ? flight.end : point,
+                        width: finished ? flight.endWidth : width, aspect: flight.aspect)
+            // Fold the projection correction into the end of the flight so there is no second camera move.
+            if flight.liftForCard, followedFriendID != nil, let lastFriendPoint {
+                let settling = min(max((fraction - 0.7) / 0.3, 0), 1)
+                if settling > 0 {
+                    let weight = settling * settling * (3 - 2 * settling)
+                    recenter(map, at: lastFriendPoint, animated: false, weight: weight)
                 }
+            }
+            if finished {
+                if flight.liftForCard {
+                    settledFriendScale = map.visibleMapRect.size.width / Double(map.bounds.width)
+                    lastFollowFocusArea = focusArea
+                }
+                stopFlight()
                 if flight.trackUser { map.setUserTrackingMode(.follow, animated: false) }
-            } else {
-                setViewport(map, center: point, width: width, aspect: flight.aspect)
             }
         }
 
