@@ -138,10 +138,10 @@ final class UnifiedPush
 {
     public function __construct(private readonly Http $http) {}
 
-    public function send(string $endpoint, array $payload): Delivery
+    public function send(string $endpoint, array $payload, ?string $pinnedHost): Delivery
     {
         $r = $this->http->request('POST', $endpoint, ['Content-Type' => 'application/json', 'TTL' => '300', 'Urgency' => 'high'],
-            json_encode($payload, JSON_UNESCAPED_SLASHES));
+            json_encode($payload, JSON_UNESCAPED_SLASHES), timeout: 6, pinnedHost: $pinnedHost);
         if ($r['status'] >= 200 && $r['status'] < 300) {
             return new Delivery(true);
         }

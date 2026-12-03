@@ -27,7 +27,7 @@ final class Auth
     {
         $user = strtolower((string)($server['HTTP_X_AMIDST_USER'] ?? ''));
         $proof = (string)($server['HTTP_X_AMIDST_PROOF'] ?? '');
-        if (!preg_match('/^[0-9a-f]{32}$/', $user) || !preg_match('#^[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$#', $proof)) {
+        if (!preg_match('/^[0-9a-f]{32}$/D', $user) || strlen($proof) > 512 || !preg_match('#^[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$#D', $proof)) {
             throw new ApiError(401, 'missing_proof', 'X-Amidst-User and X-Amidst-Proof are required');
         }
         [$nonceB64, $boxB64] = explode('.', $proof, 2);
@@ -53,7 +53,7 @@ final class Auth
             throw new ApiError(401, 'stale_proof', 'Check the phone\'s clock');
         }
         $rid = base64_decode($requestId, true);
-        if ($rid === false || strlen($rid) !== 16 || !$this->store->claimRequestId($requestId, 2 * self::MAX_SKEW)) {
+        if ($rid === false || strlen($rid) !== 16 || !$this->store->claimRequestId(base64_encode($rid), 2 * self::MAX_SKEW)) {
             throw new ApiError(401, 'replayed_proof', 'Request ID already used');
         }
         return $user;

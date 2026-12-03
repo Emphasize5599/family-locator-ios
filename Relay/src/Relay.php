@@ -26,15 +26,40 @@ final class Relay
 
     private function loadKeypair(string $path): array
     {
-        if (is_file($path)) {
-            $k = json_decode((string)file_get_contents($path), true);
-            return ['public' => base64_decode($k['publicKey']), 'secret' => base64_decode($k['secretKey'])];
+        $lock = fopen($path . '.lock', 'c');
+        if ($lock === false || !flock($lock, LOCK_EX)) {
+            throw new \RuntimeException('cannot lock the relay keypair');
         }
-        $pair = sodium_crypto_box_keypair();
-        $k = ['public' => sodium_crypto_box_publickey($pair), 'secret' => sodium_crypto_box_secretkey($pair)];
-        file_put_contents($path, json_encode(['publicKey' => base64_encode($k['public']), 'secretKey' => base64_encode($k['secret'])]), LOCK_EX);
-        @chmod($path, 0600);
-        return $k;
+        try {
+            if (is_file($path)) {
+                $stored = json_decode((string)file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+                $public = base64_decode($stored['publicKey'] ?? '', true);
+                $secret = base64_decode($stored['secretKey'] ?? '', true);
+                if ($public === false || $secret === false || strlen($public) !== SODIUM_CRYPTO_BOX_PUBLICKEYBYTES
+                    || strlen($secret) !== SODIUM_CRYPTO_BOX_SECRETKEYBYTES
+                    || !hash_equals($public, sodium_crypto_scalarmult_base($secret))) {
+                    throw new \RuntimeException('invalid relay keypair');
+                }
+                return ['public' => $public, 'secret' => $secret];
+            }
+            $pair = sodium_crypto_box_keypair();
+            $k = ['public' => sodium_crypto_box_publickey($pair), 'secret' => sodium_crypto_box_secretkey($pair)];
+            $data = json_encode(['publicKey' => base64_encode($k['public']), 'secretKey' => base64_encode($k['secret'])],
+                JSON_THROW_ON_ERROR);
+            $temporary = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
+            if (file_put_contents($temporary, $data) !== strlen($data)) {
+                @unlink($temporary);
+                throw new \RuntimeException('cannot write the relay keypair');
+            }
+            @chmod($temporary, 0600);
+            if (!rename($temporary, $path)) {
+                @unlink($temporary);
+                throw new \RuntimeException('cannot publish the relay keypair');
+            }
+            return $k;
+        } finally {
+            fclose($lock);
+        }
     }
 
     /** @return array{0: int, 1: array<string, mixed>|null, 2: array<string, string>} status, JSON body, extra headers */
@@ -112,25 +137,35 @@ final class Relay
     }
 
     /** UnifiedPush endpoints are arbitrary URLs, so don't let one point the relay at private networks. */
-    private function checkEndpoint(string $url): void
+    private function checkEndpoint(string $url): ?string
     {
         $p = parse_url($url);
         $allowHttp = $this->cfg['unifiedpush']['allow_private'] ?? false;
-        if (strlen($url) > 2048 || !$p || empty($p['host']) || !in_array($p['scheme'] ?? '', $allowHttp ? ['https', 'http'] : ['https'], true)) {
+        if (strlen($url) > 2048 || preg_match('/[\\x00-\\x20\\x7f\\\\\\\\]/', $url)
+            || !$p || empty($p['host']) || isset($p['user']) || isset($p['pass']) || isset($p['fragment'])
+            || !in_array($p['scheme'] ?? '', $allowHttp ? ['https', 'http'] : ['https'], true)) {
             throw new ApiError(400, 'bad_endpoint', 'endpoint must be an https URL');
         }
         if ($allowHttp) {
-            return;
+            return null;
         }
-        $ips = gethostbynamel($p['host']) ?: [];
+        $host = $p['host'];
+        $port = $p['port'] ?? 443;
+        if ($port !== 443 || !preg_match('/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/iD', $host)
+            || !str_contains($host, '.') || filter_var($host, FILTER_VALIDATE_IP)
+            || preg_match('/^[0-9.]+$/D', $host)) {
+            throw new ApiError(400, 'bad_endpoint', 'endpoint must use a public HTTPS hostname on port 443');
+        }
+        $ips = gethostbynamel($host) ?: [];
         if (!$ips) {
             throw new ApiError(400, 'bad_endpoint', 'endpoint host does not resolve');
         }
         foreach ($ips as $ip) {
-            if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE)) {
                 throw new ApiError(400, 'bad_endpoint', 'endpoint must be on the public internet');
             }
         }
+        return $host . ':443:' . implode(',', $ips);
     }
 
     private function wake(string $sender, string $recipient, array $d): array
@@ -140,7 +175,12 @@ final class Relay
             throw new ApiError(400, 'bad_kind', 'kind must be message or live-request');
         }
         $limits = $this->cfg['limits'];
-        foreach ([["pair:$sender:$recipient", $limits['pair'], $limits['pair_window']], ["sender:$sender", $limits['sender'], $limits['sender_window']]] as [$bucket, $n, $window]) {
+        $buckets = [
+            ["pair:$sender:$recipient", $limits['pair'], $limits['pair_window']],
+            ["sender:$sender", $limits['sender'], $limits['sender_window']],
+            ["recipient:$recipient", $limits['recipient'] ?? 120, $limits['recipient_window'] ?? 600],
+        ];
+        foreach ($buckets as [$bucket, $n, $window]) {
             $wait = $this->store->hit($bucket, $n, $window);
             if ($wait > 0) {
                 throw new ApiError(429, 'rate_limited', 'Too many wake requests', $wait);
@@ -158,7 +198,7 @@ final class Relay
             try {
                 $result = $this->deliver($dev, $kind, $common);
             } catch (\Throwable $e) {
-                $this->log('deliver ' . $dev['service'] . ': ' . $e->getMessage());
+                $this->log('delivery failed for ' . $dev['service']);
                 continue;
             }
             if ($result->ok) {
@@ -217,7 +257,7 @@ final class Relay
                 }
                 return (new Fcm($this->cfg['fcm'], $this->http, $this->store))->send($dev['token'], $data);
             default:
-                return (new UnifiedPush($this->http))->send($dev['token'], $common);
+                return (new UnifiedPush($this->http))->send($dev['token'], $common, $this->checkEndpoint($dev['token']));
         }
     }
 

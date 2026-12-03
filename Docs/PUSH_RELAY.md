@@ -91,7 +91,8 @@ the receiving app then fetches its inbox from Zood as usual.
 Returns `{"delivered": <phones reached>, "devices": <phones registered>}`. A dead token (APNs 410, FCM
 `UNREGISTERED`, UnifiedPush 404/410) is deleted.
 
-**Rate limits:** per sender→recipient pair 30 wakes per 10 minutes, and per sender 300 per hour. Over the limit:
+**Rate limits:** per sender→recipient pair 30 wakes per 10 minutes, per sender 300 per hour, and per recipient
+120 per 10 minutes across senders. Over the limit:
 `429` with `Retry-After`. Apple also limits location pushes to about 360 per phone per day.
 
 ## Server layout (Plesk on Windows / IIS, FTP only)
@@ -114,6 +115,11 @@ service, then harden (deny the data folder, remove any test pages, tighten heade
 The relay is in `Relay/`: `public/index.php` and `public/web.config` are the web-facing files, and `src/` holds the
 logic (`Auth`, `Store`, `Relay`, and the APNs/FCM/UnifiedPush senders in `Pushers.php`). Copy `config.example.php` to
 `config.php` on the server; `config.php` and `data/` are git-ignored.
+
+Production UnifiedPush endpoints must use a public HTTPS hostname on port 443 with a public IPv4 address.
+The relay resolves them again at delivery and pins curl to the validated addresses. Keep the relay configuration,
+SQLite database, keypair and log outside the document root. When updating the code over FTPS, preserve those files
+and verify that `GET /v1/relay` returns the same public key after deployment.
 
 `php Relay/tests/run.php` (PHP 8.2 with sodium, curl and pdo_sqlite; `brew install php@8.2`) starts the relay and
 pretend Zood, APNs, Google OAuth, FCM and UnifiedPush servers on localhost with throwaway keys. It checks every
