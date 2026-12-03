@@ -41,7 +41,7 @@ struct TimedShareView: View {
                     VStack(spacing: Spacing.small) {
                         countdown
                         if editingEnd, let share = model.timedShare {
-                            ShareEndPicker(end: share.expiresAt, mode: initialPickerMode, allowsDuration: true,
+                            ShareEndPicker(end: share.expiresAt, mode: initialPickerMode,
                                            onCancel: closeEndPicker) { end, _ in
                                 model.setTimedShareEnd(end)
                                 closeEndPicker()
@@ -121,7 +121,7 @@ struct TimedShareView: View {
                             if share != nil { endTimeButton }
                         }
                         if let share {
-                            Text("Ends \(share.expiresAt.formatted(date: .omitted, time: .shortened))")
+                            Text("Ends \(share.expiresAt.formatted(Date.FormatStyle.amidstDateTime))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -234,63 +234,71 @@ struct TemporaryFriendShareEditor: View {
     let friend: Friend
 
     @State private var end: Date?
-    @State private var retentionUntil: Date
-    @State private var choosingEnd = false
     @State private var duration: TimeInterval?
+    @State private var retentionEnd: Date?
+    @State private var retentionDuration: TimeInterval?
+    @State private var editing: Field?
+    @State private var retentionPickerStart: Date?
     @State private var error: String?
     @State private var isSending = false
+
+    private enum Field { case live, retention }
 
     init(friend: Friend, initialEnd: Date? = nil) {
         self.friend = friend
         _end = State(initialValue: initialEnd)
-        _retentionUntil = State(initialValue: (initialEnd ?? .now).addingTimeInterval(86_400))
+    }
+
+    private func liveEnd(at now: Date) -> Date? {
+        duration.map { now.addingTimeInterval($0) } ?? end
     }
 
     var body: some View {
-        ContentFittedSheet(title: "Share Temporarily", showsFilledDoneButton: false) {
+        ContentFittedSheet(title: "Share Temporarily", showsCloseButton: true) {
             VStack(alignment: .leading, spacing: Spacing.medium) {
                 Text("Share live location with \(friend.displayName).")
                     .font(.subheadline)
-                HStack {
-                    Text("Live updates until")
-                    Spacer(minLength: Spacing.small)
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.22)) { choosingEnd.toggle() }
-                    } label: {
-                        if let duration {
-                            Text(TimedShare.shortLabel(duration))
-                        } else if let end {
-                            Text(end, format: .dateTime.month(.abbreviated).day().hour().minute())
-                        } else {
-                            Text("Choose")
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Choose when live updates end")
-                }
-                if choosingEnd {
-                    ShareEndPicker(end: duration.map { Date().addingTimeInterval($0) } ?? end ?? Date().addingTimeInterval(1800),
-                                   mode: duration == nil && end != nil ? .endTime : .duration, allowsDuration: true,
-                                   onCancel: { choosingEnd = false }) { newEnd, newDuration in
-                        let retention = end.map { max(0, retentionUntil.timeIntervalSince($0)) } ?? 86_400
-                        withAnimation(.easeInOut(duration: 0.22)) {
-                            end = newEnd
-                            duration = newDuration
-                            retentionUntil = newEnd.addingTimeInterval(retention)
-                            choosingEnd = false
-                        }
+                timeRow("Live updates until", field: .live, end: end, duration: duration)
+                if editing == .live {
+                    ShareEndPicker(end: liveEnd(at: .now) ?? Date().addingTimeInterval(1800),
+                                   mode: duration != nil || end == nil ? .duration : .endTime,
+                                   onCancel: closePicker) { date, interval in
+                        end = date
+                        duration = interval
+                        if let retentionEnd, retentionEnd < date { self.retentionEnd = nil }
+                        closePicker()
                     }
                     .sharePickerCallout(pointerOffset: 0, alignment: .topTrailing)
                 }
-                if let end, !choosingEnd {
-                    DatePicker(duration == nil ? "Last location visible until" : "Last location visible until (estimated)", selection: $retentionUntil, in: end...,
-                               displayedComponents: [.date, .hourAndMinute])
+                if end != nil, editing != .live {
+                    timeRow("Last location visible until", field: .retention,
+                            end: retentionEnd, duration: retentionDuration)
+                    if editing == .retention, let start = retentionPickerStart {
+                        ShareEndPicker(end: retentionEnd ?? start.addingTimeInterval(retentionDuration ?? 0),
+                                       mode: retentionEnd == nil ? .duration : .endTime, startsAt: start,
+                                       onCancel: closePicker) { date, interval in
+                            retentionEnd = interval == nil && date > start ? date : nil
+                            retentionDuration = interval.flatMap { $0 > 0 ? $0 : nil }
+                            closePicker()
+                        }
+                        .sharePickerCallout(pointerOffset: 0, alignment: .topTrailing)
+                    } else if retentionEnd == nil && retentionDuration == nil {
+                        Text("By default, the last location disappears when live sharing ends.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 if let error { Text(error).foregroundStyle(Color.zoodRed) }
                 Button {
-                    guard let end else { return }
-                    let shareEnd = duration.map { Date().addingTimeInterval($0) } ?? end
-                    let retention = retentionUntil.timeIntervalSince(end)
+                    guard let shareEnd = liveEnd(at: .now), shareEnd > Date() else {
+                        error = String(localized: "Choose a future time for live updates to end.")
+                        return
+                    }
+                    let retention = retentionDuration ?? retentionEnd.map { $0.timeIntervalSince(shareEnd) } ?? 0
+                    guard retention >= 0 else {
+                        error = String(localized: "Choose a time at or after live updates end.")
+                        return
+                    }
                     isSending = true
                     Task {
                         defer { isSending = false }
@@ -302,13 +310,47 @@ struct TemporaryFriendShareEditor: View {
                         }
                     }
                 } label: {
-                    Text("Start Temporary Share")
+                    Label("Start Temporary Share", systemImage: "clock")
                         .frame(maxWidth: .infinity)
                 }
                 .prominentActionStyle(tint: .zoodGreen)
-                .disabled(isSending || choosingEnd || end.map { (duration == nil && $0 <= Date()) || retentionUntil < $0 } != false)
+                .disabled(isSending || editing != nil || liveEnd(at: .now) == nil)
             }
         }
+    }
+
+    private func timeRow(_ title: LocalizedStringKey, field: Field, end: Date?, duration: TimeInterval?) -> some View {
+        HStack {
+            Text(title)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    editing = editing == field ? nil : field
+                    retentionPickerStart = editing == .retention ? liveEnd(at: .now) : nil
+                    error = nil
+                }
+            } label: {
+                Group {
+                    if let duration {
+                        let minutes = Int(duration) / 60
+                        Text(DateComponentsFormatter.localizedString(
+                            from: DateComponents(hour: minutes / 60, minute: minutes % 60), unitsStyle: .abbreviated
+                        ) ?? TimedShare.shortLabel(duration))
+                    } else if let end {
+                        Text(end, format: Date.FormatStyle.amidstDateTime)
+                    } else {
+                        Text("Choose")
+                    }
+                }
+                .multilineTextAlignment(.trailing)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel(Text(title))
+        }
+    }
+
+    private func closePicker() {
+        withAnimation(.easeInOut(duration: 0.22)) { editing = nil }
     }
 }
 
@@ -321,20 +363,20 @@ struct ShareEndPicker: View {
     @State private var hours: Int
     @State private var minutes: Int
     private let earliest: Date
-    private let allowsDuration: Bool
+    private let startsAt: Date?
     let onCancel: () -> Void
     let onSave: (Date, TimeInterval?) -> Void
 
-    init(end: Date, mode: Mode = .endTime, allowsDuration: Bool,
+    init(end: Date, mode: Mode = .endTime, startsAt: Date? = nil,
          onCancel: @escaping () -> Void, onSave: @escaping (Date, TimeInterval?) -> Void) {
         let now = Date()
-        let earliest = Date(timeIntervalSince1970: (floor(now.timeIntervalSince1970 / 60) + 1) * 60)
+        let earliest = startsAt ?? Date(timeIntervalSince1970: (floor(now.timeIntervalSince1970 / 60) + 1) * 60)
         self.earliest = earliest
-        self.allowsDuration = allowsDuration
+        self.startsAt = startsAt
         self.onCancel = onCancel
         _mode = State(initialValue: mode)
         _end = State(initialValue: max(end, earliest))
-        let durationMinutes = max(1, Int(ceil(end.timeIntervalSince(now) / 60)))
+        let durationMinutes = max(startsAt == nil ? 1 : 0, Int(ceil(end.timeIntervalSince(startsAt ?? now) / 60)))
         _hours = State(initialValue: durationMinutes / 60)
         _minutes = State(initialValue: durationMinutes % 60)
         self.onSave = onSave
@@ -344,20 +386,19 @@ struct ShareEndPicker: View {
 
     var body: some View {
         VStack(spacing: Spacing.medium) {
-            if allowsDuration {
-                Picker("Adjust sharing time", selection: $mode) {
-                    Text("End Time").tag(Mode.endTime)
-                    Text("Duration").tag(Mode.duration)
-                }
-                .pickerStyle(.segmented)
-                .compatOnChange(of: mode) { newMode in
-                    if newMode == .endTime {
-                        end = max(earliest, Date().addingTimeInterval(duration))
-                    } else {
-                        let total = max(1, Int(ceil(end.timeIntervalSinceNow / 60)))
-                        hours = total / 60
-                        minutes = total % 60
-                    }
+            Picker("Adjust sharing time", selection: $mode) {
+                Text("End Time").tag(Mode.endTime)
+                Text("Duration").tag(Mode.duration)
+            }
+            .pickerStyle(.segmented)
+            .compatOnChange(of: mode) { newMode in
+                let start = startsAt ?? .now
+                if newMode == .endTime {
+                    end = max(earliest, start.addingTimeInterval(duration))
+                } else {
+                    let total = max(startsAt == nil ? 1 : 0, Int(ceil(end.timeIntervalSince(start) / 60)))
+                    hours = total / 60
+                    minutes = total % 60
                 }
             }
             Group {
@@ -390,13 +431,13 @@ struct ShareEndPicker: View {
                 .tint(.zoodBlueDark)
 
                 Button {
-                    onSave(mode == .endTime ? end : Date().addingTimeInterval(duration), mode == .duration ? duration : nil)
+                    onSave(mode == .endTime ? end : (startsAt ?? .now).addingTimeInterval(duration), mode == .duration ? duration : nil)
                 } label: {
                     Text("Save")
                         .frame(maxWidth: .infinity)
                 }
                 .prominentActionStyle(tint: .zoodGreen)
-                .disabled(mode == .endTime ? end <= Date() : duration == 0)
+                .disabled(startsAt == nil && (mode == .endTime ? end <= Date() : duration == 0))
             }
             .controlSize(.large)
         }

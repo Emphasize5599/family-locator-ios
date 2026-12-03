@@ -286,3 +286,9 @@ private struct PlatformSilhouette: Shape {
         }
     }
 }
+
+extension Date.FormatStyle {
+    static var amidstDateTime: Self {
+        .dateTime.weekday(.abbreviated).month(.abbreviated).day().year().hour().minute()
+    }
+}

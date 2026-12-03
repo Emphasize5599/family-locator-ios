@@ -446,9 +446,11 @@ struct SharingOverview: View {
                         VStack(alignment: .leading, spacing: Spacing.tight) {
                             Text(friend.displayName).font(.headline)
                             if share.isLive() {
-                                Text("Live until \(share.endsAt.formatted(date: .abbreviated, time: .shortened))")
+                                Text("Live until \(share.endsAt.formatted(Date.FormatStyle.amidstDateTime))")
                             }
-                            Text("Last location visible until \(share.visibleUntil.formatted(date: .abbreviated, time: .shortened))")
+                            if share.visibleUntil > share.endsAt {
+                                Text("Last location visible until \(share.visibleUntil.formatted(Date.FormatStyle.amidstDateTime))")
+                            }
                             Button(share.isLive() ? "End Temporary Share" : "Hide Last Location", role: .destructive) {
                                 selectedTemporaryLive = share.isLive()
                                 selectedTemporaryFriend = friend
@@ -497,7 +499,7 @@ struct SharingOverview: View {
         let stop: () -> Void
         var body: some View {
             HStack {
-                Text("Ends \(end.formatted(date: .abbreviated, time: .shortened))")
+                Text("Ends \(end.formatted(Date.FormatStyle.amidstDateTime))")
                 Spacer()
                 Button("Stop", role: .destructive, action: stop).buttonStyle(.borderless)
             }

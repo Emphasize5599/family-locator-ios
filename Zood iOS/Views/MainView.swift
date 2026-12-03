@@ -36,6 +36,7 @@ struct MainView: View {
     @State private var bottomStackMinX: CGFloat?
     /// The top of the friend bar in window coordinates, for centring a selected friend in the open map area.
     @State private var barTopGlobal: CGFloat?
+    @State private var friendCardFrame: CGRect?
     /// The friend bar's height, so an open folder can float just above it.
     @State private var barHeight: CGFloat = 100
     @State private var folderName = ""
@@ -169,6 +170,9 @@ struct MainView: View {
                             // iPhone (including both iPhone Duo screens): always at the left, lined up with the bar.
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .offset(x: cardFollowsTile ? friendCardCenterX(screenWidth: geometry.size.width) - (bottomStackMinX ?? 0) - Self.friendCardWidth / 2 : 0)
+                            .background(GeometryReader { card in
+                                Color.clear.preference(key: FriendCardFrame.self, value: card.frame(in: .global))
+                            })
                             .anchorPreference(key: MapCardBounds.self, value: .bounds) { [$0] }
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
@@ -243,6 +247,7 @@ struct MainView: View {
                     .allowsHitTesting(false)
                 }
             }
+            .onPreferenceChange(FriendCardFrame.self) { friendCardFrame = $0 }
             .coordinateSpace(name: Self.screenSpace)
         }
         .task(id: connectionNoticePending) {
@@ -730,6 +735,7 @@ struct MainView: View {
     private func mapFocusArea(_ geometry: GeometryProxy) -> MapFocusArea {
         let screen = geometry.frame(in: .global)
         var area = MapFocusArea(barTop: barTopGlobal)
+        area.cardTop = selectedFriendID == nil ? nil : friendCardFrame?.minY
         if splitsBar {
             // iPad and the unfolded iPhone Duo: the card sits beside the open area, so centre to its right, and
             // vertically between the bar and the top of the screen.
@@ -954,6 +960,14 @@ struct MainView: View {
         } else {
             mapCommand = nil
         }
+    }
+}
+
+private struct FriendCardFrame: PreferenceKey {
+    static let defaultValue: CGRect? = nil
+
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+        value = nextValue() ?? value
     }
 }
 

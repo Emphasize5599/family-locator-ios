@@ -96,8 +96,10 @@ struct FriendPanel: View {
                         explanationTile(explanation, friend: friend)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
-                    temporarySharing(friend)
-                    actions(friend)
+                    VStack(alignment: .leading, spacing: Spacing.small) {
+                        temporarySharing(friend)
+                        actions(friend)
+                    }
                 }
                 .padding(Spacing.large)
                 // Measure the content so the card can hug it. A PreferenceKey never got the measurement
@@ -387,7 +389,7 @@ struct FriendPanel: View {
     private func updatedText(_ loc: FriendLocation) -> Text {
         if loc.isRecent() { return Text("Updated \(loc.time.relativeDescription)") }
         if Calendar.current.isDateInToday(loc.time) { return Text("Last known · \(loc.time.relativeDescription)") }
-        return Text("Last known · \(loc.time.formatted(date: .abbreviated, time: .shortened))")
+        return Text("Last known · \(loc.time.formatted(Date.FormatStyle.amidstDateTime))")
     }
 
     /// The status line when no green check is showing: request progress if there is any, otherwise how
@@ -451,15 +453,15 @@ struct FriendPanel: View {
                     temporaryShareToStop = outgoing
                 } label: {
                     Label(outgoing.isLive() ? "End Temporary Share" : "Hide Last Location", systemImage: "location.slash")
-                        .frame(maxWidth: .infinity)
                 }
                 .prominentActionStyle(tint: .zoodRed)
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         } else if !friend.weShare, !ScreenshotTour.isStoreScene {
             Button {
                 showingTemporaryShare = true
             } label: {
-                Label("Share Temporarily", systemImage: "location.badge.clock")
+                Label("Share Temporarily", systemImage: "clock")
             }
             .buttonStyle(.bordered)
             .tint(.zoodBlueDark)
@@ -468,8 +470,8 @@ struct FriendPanel: View {
     }
 
     private func temporaryStatus(_ share: TemporaryFriendShare, outgoing: Bool) -> some View {
-        let end = share.endsAt.formatted(date: .abbreviated, time: .shortened)
-        let visible = share.visibleUntil.formatted(date: .abbreviated, time: .shortened)
+        let end = share.endsAt.formatted(Date.FormatStyle.amidstDateTime)
+        let visible = share.visibleUntil.formatted(Date.FormatStyle.amidstDateTime)
         return VStack(alignment: .leading, spacing: Spacing.tight) {
             Text(outgoing ? "Your location" : "Their location")
                 .fontWeight(.semibold)
