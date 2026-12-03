@@ -249,13 +249,13 @@ enum FilledActionTint {
     var fill: Color {
         switch self {
         case .blue: .zoodBlueFill
-        case .green: .zoodGreen
-        case .red: .zoodRed
-        case .yellow: .zoodYellow
+        case .green: .zoodGreenFill
+        case .red: .zoodRedFill
+        case .yellow: .zoodYellowFill
         }
     }
 
-    var foreground: Color { self == .blue ? .white : .zoodActionForeground }
+    var foreground: Color { .white }
 }
 
 private struct FilledActionButtonStyle: ButtonStyle {

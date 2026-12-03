@@ -157,19 +157,19 @@ struct InlineNameActions: View {
     var body: some View {
         HStack(spacing: Spacing.tight) {
             Spacer(minLength: 0)
-            actionButton("checkmark", label: "Save", tint: .zoodGreen, id: Self.saveID, action: onSave)
-            actionButton("xmark", label: "Cancel", tint: .zoodYellow, id: Self.discardID, action: onCancel)
+            actionButton("checkmark", label: "Save", tint: .green, id: Self.saveID, action: onSave)
+            actionButton("xmark", label: "Cancel", tint: .yellow, id: Self.discardID, action: onCancel)
         }
     }
 
-    private func actionButton(_ symbol: String, label: LocalizedStringKey, tint: Color,
+    private func actionButton(_ symbol: String, label: LocalizedStringKey, tint: FilledActionTint,
                               id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
                 .frame(width: 30, height: 30)
-                .foregroundStyle(Color.zoodActionForeground)
-                .background(tint, in: Circle())
+                .foregroundStyle(tint.foreground)
+                .background(tint.fill, in: Circle())
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }

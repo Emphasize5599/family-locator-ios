@@ -7,7 +7,9 @@ extension Color {
     static let zoodBlue = adaptive(light: 0x17679C, dark: 0x70BCF3)
     static let zoodBlueDark = zoodBlue
     static let zoodBlueFill = adaptive(light: 0x17679C, dark: 0x216A9E)
-    static let zoodActionForeground = adaptive(light: 0xFFFFFF, dark: 0x14161F)
+    static let zoodGreenFill = adaptive(light: 0x27682B, dark: 0x386E2A)
+    static let zoodYellowFill = adaptive(light: 0x795604, dark: 0x876006)
+    static let zoodRedFill = adaptive(light: 0xB42D30, dark: 0xAF383D)
     static let zoodNavy = Color(uiColor: UIColor(rgb: 0x2B4969))
     static let zoodGreen = adaptive(light: 0x27682B, dark: 0xA0D477)
     static let zoodYellow = adaptive(light: 0x795604, dark: 0xFFE091)
