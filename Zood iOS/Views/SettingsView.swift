@@ -315,7 +315,7 @@ struct AccountView: View {
                     Text("Log Out")
                         .frame(maxWidth: .infinity, minHeight: 32)
                 }
-                .prominentActionStyle(tint: .zoodBlue)
+                .prominentActionStyle(tint: .blue)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
 
@@ -323,7 +323,7 @@ struct AccountView: View {
                     Text("Delete Account")
                         .frame(maxWidth: .infinity, minHeight: 32)
                 }
-                .prominentActionStyle(tint: .zoodRed)
+                .prominentActionStyle(tint: .red)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .background(
@@ -453,7 +453,7 @@ struct SharingOverview: View {
                                 selectedTemporaryLive = share.isLive()
                                 selectedTemporaryFriend = friend
                             }
-                            .prominentActionStyle(tint: .zoodRed)
+                            .prominentActionStyle(tint: .red)
                         }
                     }
                 }

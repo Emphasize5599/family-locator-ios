@@ -37,7 +37,7 @@ struct DeleteAccountView: View {
                 } label: {
                     Text("Delete Account").frame(maxWidth: .infinity, minHeight: 32)
                 }
-                .prominentActionStyle(tint: .zoodRed)
+                .prominentActionStyle(tint: .red)
                 .listRowBackground(Color.clear)
                 .disabled(isDeleting || model.credentials?.username != Username.forLookup(confirmation))
                 if isDeleting {

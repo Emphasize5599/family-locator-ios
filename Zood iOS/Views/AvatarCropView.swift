@@ -57,14 +57,14 @@ struct AvatarCropView: View {
                     Spacer()
                     HStack {
                         Button("Cancel", action: onCancel)
-                            .prominentActionStyle(tint: .zoodYellow)
+                            .prominentActionStyle(tint: .yellow)
                         Spacer()
                         Button("Choose") {
                             if let jpeg = crop(scale: liveScale, offset: liveOffset, baseScale: baseScale, diameter: diameter) {
                                 onChoose(jpeg)
                             }
                         }
-                        .prominentActionStyle(tint: .zoodGreen)
+                        .prominentActionStyle(tint: .green)
                     }
                     .font(.body)
                     .foregroundStyle(.white)

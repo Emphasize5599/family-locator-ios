@@ -96,7 +96,7 @@ struct FriendPanel: View {
                         explanationTile(explanation, friend: friend)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
-                    VStack(alignment: .leading, spacing: Spacing.small) {
+                    VStack(alignment: .leading, spacing: Spacing.tight) {
                         temporarySharing(friend)
                         actions(friend)
                     }
@@ -457,7 +457,8 @@ struct FriendPanel: View {
                 } label: {
                     Label(outgoing.isLive() ? "End Temporary Share" : "Hide Last Location", systemImage: "location.slash")
                 }
-                .prominentActionStyle(tint: .zoodRed)
+                .prominentActionStyle(tint: .red)
+                .padding(.top, Spacing.tight)
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
         } else if !friend.weShare, !ScreenshotTour.isStoreScene {
@@ -466,7 +467,8 @@ struct FriendPanel: View {
             } label: {
                 Label("Share Temporarily", systemImage: "clock")
             }
-            .prominentActionStyle(tint: .zoodBlue)
+            .prominentActionStyle(tint: .blue)
+            .padding(.top, Spacing.tight)
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
@@ -519,8 +521,8 @@ struct FriendPanel: View {
             Image(systemName: "arrow.clockwise")
                 .font(.title2.weight(.semibold))
                 .frame(width: 52, height: 52)
-                .background(Color.zoodBlue, in: Circle())
-                .foregroundStyle(Color.zoodActionForeground)
+                .background(Color.zoodBlueFill, in: Circle())
+                .foregroundStyle(.white)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Refresh location")

@@ -5,7 +5,7 @@ Work autonomously. Don't stop to ask permission for routine next steps; do them 
 - Carry work through: fix what you find, build, verify (see Verification resources), commit, merge to `main` and push.
 - Every push gets a GitHub release (see Releases).
 - Don't end a turn with "Should I…?" when the next step is obvious. Pick the sensible default, do it, and say what you chose.
-- A request to push a new build authorizes signing with the project's existing credentials and uploading to the requested or established build destination. A repository-only update does not authorize credential use or a store upload.
+- By default, publishing a new iOS release also authorizes signing with the existing credentials and uploading to the internal Family TestFlight group. An explicit repository-only request or instruction to skip TestFlight overrides that default.
 - Ask before submitting a build for App Review or production release, changing signing credentials, using existing signing credentials outside an authorized build push, messaging testers or other people, using paid services, or deleting data.
 - Also ask when a request has more than one reasonable product answer and the choice changes what users see.
 
@@ -20,7 +20,7 @@ Publish a GitHub release whenever you push to `main`, so testers can install wha
 
 ## TestFlight and App Store screenshots
 
-Use the scripts in `Docs/STORE_UPLOADS.md` instead of Xcode's Organizer or the App Store Connect website: `python3 Tools/ship-testflight.py --notes "…"` uploads a build to the internal "Family" group, and `python3 Tools/upload-app-store-screenshots.py` replaces the App Store screenshots from `Marketing/App Store screenshots`. A TestFlight upload still needs the user's request to push a build; neither script submits for App Review.
+Use the scripts in `Docs/STORE_UPLOADS.md` instead of Xcode's Organizer or the App Store Connect website: `python3 Tools/ship-testflight.py --notes "…"` uploads a build to the internal "Family" group, and `python3 Tools/upload-app-store-screenshots.py` replaces the App Store screenshots from `Marketing/App Store screenshots`. Include TestFlight with each iOS release unless the user opts out. Neither script submits for App Review.
 
 # Screenshot tours in Xcode
 

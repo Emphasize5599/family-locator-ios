@@ -67,7 +67,7 @@ struct TimedShareView: View {
                                 Label("Share Link", systemImage: "square.and.arrow.up")
                                     .frame(maxWidth: .infinity)
                             }
-                            .prominentActionStyle(tint: .zoodBlue)
+                            .prominentActionStyle(tint: .blue)
                         }
                         .controlSize(.large)
                         .disabled(!isRunning)
@@ -313,7 +313,7 @@ struct TemporaryFriendShareEditor: View {
                     Label("Start Temporary Share", systemImage: "clock")
                         .frame(maxWidth: .infinity)
                 }
-                .prominentActionStyle(tint: .zoodGreen)
+                .prominentActionStyle(tint: .green)
                 .disabled(isSending || editing != nil || liveEnd(at: .now) == nil)
             }
         }
@@ -334,7 +334,7 @@ struct TemporaryFriendShareEditor: View {
                     if let duration {
                         let minutes = Int(duration) / 60
                         Text(DateComponentsFormatter.localizedString(
-                            from: DateComponents(hour: minutes / 60, minute: minutes % 60), unitsStyle: .abbreviated
+                            from: DateComponents(day: minutes / 1440, hour: (minutes / 60) % 24, minute: minutes % 60), unitsStyle: .abbreviated
                         ) ?? TimedShare.shortLabel(duration))
                     } else if let end {
                         Text(end, format: Date.FormatStyle.amidstDateTime)
@@ -360,6 +360,7 @@ struct ShareEndPicker: View {
 
     @State private var mode: Mode
     @State private var end: Date
+    @State private var days: Int
     @State private var hours: Int
     @State private var minutes: Int
     private let earliest: Date
@@ -377,12 +378,13 @@ struct ShareEndPicker: View {
         _mode = State(initialValue: mode)
         _end = State(initialValue: max(end, earliest))
         let durationMinutes = max(startsAt == nil ? 1 : 0, Int(ceil(end.timeIntervalSince(startsAt ?? now) / 60)))
-        _hours = State(initialValue: durationMinutes / 60)
+        _days = State(initialValue: durationMinutes / 1440)
+        _hours = State(initialValue: (durationMinutes / 60) % 24)
         _minutes = State(initialValue: durationMinutes % 60)
         self.onSave = onSave
     }
 
-    private var duration: TimeInterval { TimeInterval(hours * 3600 + minutes * 60) }
+    private var duration: TimeInterval { TimeInterval(days * 86_400 + hours * 3600 + minutes * 60) }
 
     var body: some View {
         VStack(spacing: Spacing.medium) {
@@ -397,7 +399,8 @@ struct ShareEndPicker: View {
                     end = max(earliest, start.addingTimeInterval(duration))
                 } else {
                     let total = max(startsAt == nil ? 1 : 0, Int(ceil(end.timeIntervalSince(start) / 60)))
-                    hours = total / 60
+                    days = total / 1440
+                    hours = (total / 60) % 24
                     minutes = total % 60
                 }
             }
@@ -409,12 +412,21 @@ struct ShareEndPicker: View {
                         .accessibilityLabel("Share until")
                 } else {
                     HStack(spacing: 0) {
-                        Picker("Hours", selection: $hours) {
-                            ForEach(0...max(24, hours), id: \.self) { Text("\($0) hr").tag($0) }
+                        Picker("Days", selection: $days) {
+                            ForEach(0...max(30, days), id: \.self) { Text("\($0) d").tag($0) }
                         }
+                        .frame(minWidth: 0, maxWidth: .infinity)
+                        .clipped()
+                        Picker("Hours", selection: $hours) {
+                            ForEach(0..<24, id: \.self) { Text("\($0) hr").tag($0) }
+                        }
+                        .frame(minWidth: 0, maxWidth: .infinity)
+                        .clipped()
                         Picker("Minutes", selection: $minutes) {
                             ForEach(0..<60, id: \.self) { Text("\($0) min").tag($0) }
                         }
+                        .frame(minWidth: 0, maxWidth: .infinity)
+                        .clipped()
                     }
                     .pickerStyle(.wheel)
                 }
@@ -427,7 +439,7 @@ struct ShareEndPicker: View {
                     Text("Cancel")
                         .frame(maxWidth: .infinity)
                 }
-                .prominentActionStyle(tint: .zoodYellow)
+                .prominentActionStyle(tint: .yellow)
 
                 Button {
                     onSave(mode == .endTime ? end : (startsAt ?? .now).addingTimeInterval(duration), mode == .duration ? duration : nil)
@@ -435,7 +447,7 @@ struct ShareEndPicker: View {
                     Text("Save")
                         .frame(maxWidth: .infinity)
                 }
-                .prominentActionStyle(tint: .zoodGreen)
+                .prominentActionStyle(tint: .green)
                 .disabled(startsAt == nil && (mode == .endTime ? end <= Date() : duration == 0))
             }
             .controlSize(.large)

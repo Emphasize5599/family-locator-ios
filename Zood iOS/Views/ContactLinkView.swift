@@ -28,7 +28,7 @@ struct ContactLinkView: View {
                 } label: {
                     Text("Unlink Contact").frame(maxWidth: .infinity, minHeight: 32)
                 }
-                .prominentActionStyle(tint: .zoodRed)
+                .prominentActionStyle(tint: .red)
                 Button("Cancel") { confirmingUnlink = false }.frame(minHeight: 44)
             } else {
                 Text("Link a contact to use their name and choose whether to show their photo. Amidst saves the selected name, contact reference and small photo in your encrypted account backup. This is private to your account.")
@@ -62,7 +62,7 @@ struct ContactLinkView: View {
                     Label("Choose Contact", systemImage: "person.crop.circle.badge.plus")
                         .frame(maxWidth: .infinity, minHeight: 32)
                 }
-                .prominentActionStyle(tint: .zoodBlue)
+                .prominentActionStyle(tint: .blue)
                 if model.local.friends[friendID]?.linkedContact != nil {
                     Button("Unlink Contact", role: .destructive) { confirmingUnlink = true }
                         .frame(minHeight: 44)
@@ -98,7 +98,7 @@ struct ContactLinkView: View {
             } label: {
                 Text("Use Contact Photo").frame(maxWidth: .infinity, minHeight: 32)
             }
-            .prominentActionStyle(tint: .zoodBlue)
+            .prominentActionStyle(tint: .blue)
             Button("Keep Current Photo") { link(contact, usePhoto: false) }.frame(minHeight: 44)
         }
         .frame(maxWidth: .infinity)
@@ -144,7 +144,7 @@ struct FriendPhotoView: View {
                         Label("Choose Photo", systemImage: "photo")
                             .frame(maxWidth: .infinity, minHeight: 32)
                     }
-                    .prominentActionStyle(tint: .zoodBlue)
+                    .prominentActionStyle(tint: .blue)
                     if friend.linkedContact?.photo != nil,
                        friend.avatarOverride != nil || friend.useLinkedContactPhoto == false {
                         Button {

@@ -14,15 +14,12 @@ struct MapCommand: Equatable {
 }
 
 /// Where on screen a selected friend should end up, in window coordinates. The camera centres them in the open map
-/// area: between the top of the friend bar and the top of the screen (or, on iPhone, the bottom of the Dynamic Island
-/// or notch), and on wide layouts also between the friend card's right edge and the screen's right edge.
+/// area: between the map's top and the card's top, and beside the card on wide layouts.
 struct MapFocusArea: Equatable {
     /// The top of the friend bar.
     var barTop: CGFloat?
-    /// Top of a full-width friend card. Wide layouts have open map beside the card.
+    /// Top of the measured friend card, in window coordinates.
     var cardTop: CGFloat?
-    /// The highest point the friend should be centred under: 0 on wide layouts, the safe-area top on iPhone.
-    var top: CGFloat = 0
     /// The friend card's right edge, on wide layouts where the card sits beside the open area. Nil centres horizontally.
     var cardTrailing: CGFloat?
 }
@@ -158,21 +155,16 @@ struct FriendMapView: UIViewRepresentable {
         var focusArea = MapFocusArea()
         private var lastFollowFocusArea: MapFocusArea?
 
-        /// How far the viewport's centre must sit from a friend (in map points, at `pointsPerPixel` map points per
-        /// screen point) so the friend appears in the middle of the open area instead of the middle of the screen.
-        private func focusOffset(_ map: MKMapView, pointsPerPixel scale: Double) -> (dx: Double, dy: Double) {
+        private func focusPoint(_ map: MKMapView) -> CGPoint {
             let bounds = map.bounds
-            let barTop = focusArea.barTop.map { map.convert(CGPoint(x: 0, y: $0), from: nil).y } ?? bounds.height - 110
-            let top = map.convert(CGPoint(x: 0, y: focusArea.top), from: nil).y
-            let cardTop = focusArea.cardTop.map { map.convert(CGPoint(x: 0, y: $0), from: nil).y }
-            let bottom = focusArea.cardTrailing == nil ? min(barTop, cardTop ?? barTop) : barTop
-            let targetY = (max(0, top) + max(top, bottom)) / 2
-            let targetX = focusArea.cardTrailing.map { (map.convert(CGPoint(x: $0, y: 0), from: nil).x + bounds.width) / 2 }
-                ?? bounds.midX
-            // MapKit centres the viewport inside the map's layout margins (safe area plus the room kept for the
-            // Maps logo), not the full bounds, so measure from that centre.
-            let viewportCenter = map.layoutMarginsGuide.layoutFrame
-            return (Double(viewportCenter.midX - targetX) * scale, Double(viewportCenter.midY - targetY) * scale)
+            let barTop = focusArea.barTop.map { map.convert(CGPoint(x: 0, y: $0), from: nil).y } ?? bounds.maxY - 110
+            let cardTop = focusArea.cardTop.map { map.convert(CGPoint(x: 0, y: $0), from: nil).y } ?? barTop
+            let bottom = min(bounds.maxY, max(bounds.minY, min(barTop, cardTop)))
+            let x = focusArea.cardTrailing.map {
+                let trailing = map.convert(CGPoint(x: $0, y: 0), from: nil).x
+                return (min(bounds.maxX, max(bounds.minX, trailing)) + bounds.maxX) / 2
+            } ?? bounds.midX
+            return CGPoint(x: x, y: (bounds.minY + bottom) / 2)
         }
 
         func updateCamera(on map: MKMapView, command: MapCommand?, selectedFriend: Friend?) {
@@ -238,11 +230,19 @@ struct FriendMapView: UIViewRepresentable {
             }
         }
 
-        private func recenter(_ map: MKMapView, at point: MKMapPoint) {
+        private func recenter(_ map: MKMapView, at point: MKMapPoint, animated: Bool = true) {
             map.setUserTrackingMode(.none, animated: false)
-            let offset = focusOffset(map, pointsPerPixel: map.visibleMapRect.size.width / Double(map.bounds.width))
-            let lifted = MKMapPoint(x: point.x + offset.dx, y: point.y + offset.dy)
-            map.setCenter(lifted.coordinate, animated: !UIAccessibility.isReduceMotionEnabled)
+            let desired = focusPoint(map)
+            let displayed = map.convert(point.coordinate, toPointTo: map)
+            guard hypot(displayed.x - desired.x, displayed.y - desired.y) > 2 else { return }
+            let underTarget = map.convert(desired, toCoordinateFrom: map)
+            guard CLLocationCoordinate2DIsValid(underTarget) else { return }
+            let flattened = MKMapPoint(underTarget)
+            let center = MKMapPoint(map.centerCoordinate)
+            let x = (center.x + horizontalDelta(from: flattened.x, to: point.x) + Self.globeWidth)
+                .truncatingRemainder(dividingBy: Self.globeWidth)
+            let y = min(Self.globeWidth, max(0, center.y + point.y - flattened.y))
+            map.setCenter(MKMapPoint(x: x, y: y).coordinate, animated: animated && !UIAccessibility.isReduceMotionEnabled)
         }
 
         private func fly(_ map: MKMapView, to point: MKMapPoint, liftForCard: Bool, trackUser: Bool) {
@@ -259,8 +259,9 @@ struct FriendMapView: UIViewRepresentable {
             // side of that smaller frame is the tighter fit.
             let margins = map.layoutMarginsGuide.layoutFrame
             let settledScale = max(endWidth / Double(margins.width), endWidth * aspect / Double(margins.height))
-            let offset = liftForCard ? focusOffset(map, pointsPerPixel: settledScale) : (dx: 0.0, dy: 0.0)
-            let end = MKMapPoint(x: start.x + dx + offset.dx, y: point.y + offset.dy)
+            let target = liftForCard ? focusPoint(map) : CGPoint(x: margins.midX, y: margins.midY)
+            let end = MKMapPoint(x: start.x + dx + Double(margins.midX - target.x) * settledScale,
+                                 y: point.y + Double(margins.midY - target.y) * settledScale)
             let camera = map.camera
             if liftForCard, camera.heading == 0, camera.pitch == 0, map.userTrackingMode == .none {
                 // Android retains the current zoom when already close. Allow a small screen-space
@@ -270,7 +271,10 @@ struct FriendMapView: UIViewRepresentable {
                 let settledWidth = (settledFriendScale ?? 0) * Double(map.bounds.width)
                 let separation = hypot(horizontalDelta(from: currentCenter.x, to: end.x), end.y - currentCenter.y)
                 if flight?.trackUser != true, currentWidth <= max(endWidth, settledWidth) * 1.02,
-                   separation <= endWidth * 16 / Double(map.bounds.width) { return }
+                   separation <= endWidth * 16 / Double(map.bounds.width) {
+                    if flight == nil { recenter(map, at: point) }
+                    return
+                }
             }
             stopFlight()
             let distance = hypot(dx, end.y - start.y)
@@ -283,7 +287,10 @@ struct FriendMapView: UIViewRepresentable {
 
             if UIAccessibility.isReduceMotionEnabled {
                 setViewport(map, center: end, width: endWidth, aspect: aspect)
-                if liftForCard { settledFriendScale = map.visibleMapRect.size.width / Double(map.bounds.width) }
+                if liftForCard {
+                    settledFriendScale = map.visibleMapRect.size.width / Double(map.bounds.width)
+                    recenter(map, at: point, animated: false)
+                }
                 if trackUser { map.setUserTrackingMode(.follow, animated: false) }
                 return
             }
@@ -318,9 +325,9 @@ struct FriendMapView: UIViewRepresentable {
                 setViewport(map, center: flight.end, width: flight.endWidth, aspect: flight.aspect)
                 if flight.liftForCard { settledFriendScale = map.visibleMapRect.size.width / Double(map.bounds.width) }
                 stopFlight()
-                if flight.liftForCard, followedFriendID != nil, lastFollowFocusArea != focusArea, let lastFriendPoint {
+                if flight.liftForCard, followedFriendID != nil, let lastFriendPoint {
                     lastFollowFocusArea = focusArea
-                    recenter(map, at: lastFriendPoint)
+                    recenter(map, at: lastFriendPoint, animated: false)
                 }
                 if flight.trackUser { map.setUserTrackingMode(.follow, animated: false) }
             } else {

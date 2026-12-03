@@ -58,21 +58,21 @@ struct RequestsView: View {
                                     .frame(minHeight: 36)
                                     .padding(.horizontal, Spacing.tight)
                             }
-                            .prominentActionStyle(tint: .zoodGreen)
+                            .prominentActionStyle(tint: .green)
                             Button(role: .destructive) { decision = RequestDecision(request: request, block: false) } label: {
                                 Text("Deny")
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.72)
                                     .frame(maxWidth: .infinity, minHeight: 36)
                             }
-                            .prominentActionStyle(tint: .zoodRed)
+                            .prominentActionStyle(tint: .red)
                             Button(role: .destructive) { decision = RequestDecision(request: request, block: true) } label: {
                                 Text("Block")
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.72)
                                     .frame(maxWidth: .infinity, minHeight: 36)
                             }
-                            .prominentActionStyle(tint: .zoodRed)
+                            .prominentActionStyle(tint: .red)
                         }
                         .controlSize(.small)
                     }
@@ -129,7 +129,7 @@ struct BlockedUsersView: View {
                         // Blocked users are always listed by account, never by a nickname.
                         Text("@\(user.username)").font(.headline)
                         Button { selected = user } label: { Text("Unblock").frame(minHeight: 44) }
-                            .prominentActionStyle(tint: .zoodGreen)
+                            .prominentActionStyle(tint: .green)
                             .disabled(unblocking)
                     }
                 }

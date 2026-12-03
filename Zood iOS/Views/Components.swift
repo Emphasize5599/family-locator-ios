@@ -6,6 +6,7 @@ extension Color {
     // Icon hues, adjusted for contrast in text and controls on system backgrounds.
     static let zoodBlue = adaptive(light: 0x17679C, dark: 0x70BCF3)
     static let zoodBlueDark = zoodBlue
+    static let zoodBlueFill = adaptive(light: 0x17679C, dark: 0x216A9E)
     static let zoodActionForeground = adaptive(light: 0xFFFFFF, dark: 0x14161F)
     static let zoodNavy = Color(uiColor: UIColor(rgb: 0x2B4969))
     static let zoodGreen = adaptive(light: 0x27682B, dark: 0xA0D477)

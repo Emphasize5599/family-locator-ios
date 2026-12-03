@@ -74,7 +74,7 @@ extension View {
     }
 
     /// Filled actions use Amidst's palette and the same treatment on every supported iOS version.
-    func prominentActionStyle(tint: Color) -> some View {
+    func prominentActionStyle(tint: FilledActionTint) -> some View {
         buttonStyle(FilledActionButtonStyle(tint: tint))
     }
 
@@ -200,7 +200,7 @@ struct ContentFittedSheet<Content: View>: View {
                             CloseButton { dismiss() }.frame(minWidth: 44, minHeight: 44)
                         } else if showsFilledDoneButton {
                             Button("Done") { dismiss() }
-                                .prominentActionStyle(tint: .zoodBlue)
+                                .prominentActionStyle(tint: .blue)
                                 .frame(minHeight: 44)
                         } else {
                             Button("Done") { dismiss() }.frame(minHeight: 44)
@@ -243,8 +243,23 @@ private struct FittedSheetHeightKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
+enum FilledActionTint {
+    case blue, green, red, yellow
+
+    var fill: Color {
+        switch self {
+        case .blue: .zoodBlueFill
+        case .green: .zoodGreen
+        case .red: .zoodRed
+        case .yellow: .zoodYellow
+        }
+    }
+
+    var foreground: Color { self == .blue ? .white : .zoodActionForeground }
+}
+
 private struct FilledActionButtonStyle: ButtonStyle {
-    let tint: Color
+    let tint: FilledActionTint
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.controlSize) private var controlSize
 
@@ -256,8 +271,8 @@ private struct FilledActionButtonStyle: ButtonStyle {
             .padding(.horizontal, large ? 20 : small ? 8 : 14)
             .padding(.vertical, large ? 14 : small ? 4 : 7)
             .frame(minHeight: small ? 36 : 44)
-            .foregroundStyle(Color.zoodActionForeground)
-            .background(tint, in: RoundedRectangle(cornerRadius: large ? 14 : 12, style: .continuous))
+            .foregroundStyle(tint.foreground)
+            .background(tint.fill, in: RoundedRectangle(cornerRadius: large ? 14 : 12, style: .continuous))
             .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.4)
     }
 }

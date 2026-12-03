@@ -486,17 +486,17 @@ struct MainView: View {
                 // A red dot on the bell (like Android's) says a request is waiting; the label stays short.
                 Group {
                     if model.safety.visibleRequests.isEmpty {
-                        Image(systemName: "bell").foregroundStyle(Color.zoodActionForeground)
+                        Image(systemName: "bell").foregroundStyle(.white)
                     } else {
                         // The badge layer comes first, followed by the bell.
                         Image(systemName: "bell.badge.fill")
                             .symbolRenderingMode(.palette)
-                            .foregroundStyle(Color.zoodRed, Color.zoodActionForeground)
+                            .foregroundStyle(Color.zoodRed, Color.white)
                     }
                 }
                 .font(.title2.weight(.semibold))
                 .frame(width: 52, height: 52)
-                .background(Color.zoodBlue, in: Circle())
+                .background(Color.zoodBlueFill, in: Circle())
                 Text("Requests").font(.caption)
             }
         }
@@ -512,8 +512,8 @@ struct MainView: View {
                 Image(systemName: "plus")
                     .font(.title2.weight(.semibold))
                     .frame(width: 52, height: 52)
-                    .background(Color.zoodBlue, in: Circle())
-                    .foregroundStyle(Color.zoodActionForeground)
+                    .background(Color.zoodBlueFill, in: Circle())
+                    .foregroundStyle(.white)
                 Text("Add").font(.caption)
             }
         }
@@ -744,9 +744,6 @@ struct MainView: View {
                     : (bottomStackMinX ?? 0) + Self.friendCardWidth / 2
                 area.cardTrailing = screen.minX + cardCenter + Self.friendCardWidth / 2 - Spacing.medium
             }
-        } else {
-            // iPhone: between the bar and the bottom of the Dynamic Island or notch.
-            area.top = screen.minY
         }
         return area
     }
