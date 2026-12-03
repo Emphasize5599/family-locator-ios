@@ -1,7 +1,7 @@
 import SwiftUI
 import UserNotifications
 
-/// Settings: profile, Live Requests and location permission status, privacy and support links, and the account
+/// Settings: profile, location permission status, privacy and support links, and the account
 /// (blocked users, log out, delete account).
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
@@ -49,25 +49,13 @@ struct SettingsView: View {
                         Spacer(minLength: 0)
                         DefaultSharingToggle().labelsHidden()
                     }
-                    HStack {
-                        SettingsHelpLabel(title: "Live Requests", detail: liveRequestsHelp)
-                        Spacer(minLength: 0)
-                        Toggle("Live Requests", isOn: $model.liveRequestsEnabled).labelsHidden().tint(.zoodBlue)
-                    }
                 } header: {
                     Text("Location Sharing").settingsHeaderStyle()
+                } footer: {
+                    Text(DefaultSharingToggle.refreshExplanation)
                 }
 
                 Section {
-                    HStack {
-                        SettingsHelpLabel(title: "Delivery", detail: deliveryHelp)
-                        Spacer(minLength: 0)
-                        Picker("Delivery", selection: $model.notificationDelivery) {
-                            ForEach(NotificationDelivery.allCases) { Text($0.title).tag($0) }
-                        }
-                        .pickerStyle(.menu)
-                        .labelsHidden()
-                    }
                     Toggle("Low Battery Alerts", isOn: $model.lowBatteryAlerts)
                     Button(notificationStatus == .notDetermined ? "Allow Notifications" : "Notification Settings") {
                         if notificationStatus == .notDetermined {
@@ -188,19 +176,6 @@ struct SettingsView: View {
 
     private func updateNotificationStatus() async {
         notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-    }
-
-    private var deliveryHelp: String {
-        String(localized: "Fast uses Apple Push through the Amidst notification relay, so activity and Live Requests reach this iPhone right away. Messages stay end-to-end encrypted: the relay only learns that someone’s Amidst asked to wake this iPhone, and when.")
-            + "\n\n"
-            + String(localized: "Private never contacts the relay. Amidst checks for new activity when iOS lets it run in the background, so notifications can arrive late or not at all, and friends using Fast aren’t woken when you message them.")
-    }
-
-    private var liveRequestsHelp: String {
-        if !model.deviceSupportsLiveRequests {
-            return String(localized: "Live Requests requires iOS 17 or later. Your location can still update as you move.")
-        }
-        return DefaultSharingToggle.liveExplanation + " " + String(localized: "Allow Always location access and leave Amidst running to receive requests in the background.")
     }
 
     private var permissionDescription: String {

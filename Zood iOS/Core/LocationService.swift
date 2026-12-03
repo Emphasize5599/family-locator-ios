@@ -4,12 +4,14 @@ import UIKit
 
 private let log = Logger(subsystem: "com.bensanzone.amidst", category: "location")
 
-/// Owns CoreLocation. Two tiers:
+/// Owns CoreLocation. Movement updates use a cheap baseline, and continuous updates run only while they are useful:
 /// - **Baseline**: a ~150 m exit geofence around the last shared location, plus significant-change and visit
-///   monitoring as a general fallback. All three are cheap, and iOS relaunches the app for them even after it's been
-///   terminated, so friends still get our location when we move. This is all iOS 15/16 phones get in the background.
-/// - **Live mode**: continuous low-accuracy (Wi-Fi/cell) updates with background updates enabled. This keeps the
-///   process alive in the background, which keeps the oscar socket open so we can answer location requests.
+///   monitoring. All three are cheap, and iOS relaunches the app for them even after it has been terminated, so
+///   friends still get a location when we move. None of them keeps the status-bar location indicator on.
+/// - **Continuous**: precise updates while the app is on screen, while answering a Refresh the app itself received,
+///   or during a timed share. A timed share also keeps a background activity session, which is what shows the
+///   indicator. A friend's Refresh while Amidst is closed is answered by the Location Push extension, not by
+///   leaving this stream running.
 @MainActor
 final class LocationService: NSObject, CLLocationManagerDelegate {
     private(set) var authorization: CLAuthorizationStatus {
@@ -17,13 +19,10 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     }
     private(set) var accuracyAuthorization: CLAccuracyAuthorization
     private(set) var lastLocation: CLLocation?
-    /// What the user asked for. Live mode only actually runs once iOS grants "Always".
-    private var liveRequested = false
     /// Signed-out users must not be monitored, even when location permission was granted previously.
     private var isEnabled = false
-    /// While the app is on screen we stream updates regardless of the live setting.
+    /// While the app is on screen we stream updates so the map and a Refresh answered here stay current.
     private var isForeground = true
-    var isLive: Bool { liveRequested && hasAlwaysPermission }
     /// A timed share is running: precise fixes every few seconds, in the background too (shown to the person by
     /// the system's location indicator, like Android's "Timed share is running" notification).
     private(set) var isTimedSharing = false
@@ -32,7 +31,6 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
 
     /// Called for every location that should be shared with friends.
     var onShareableLocation: ((CLLocation) -> Void)?
-    var onBackgroundWake: (() -> Void)?
     /// Called when permission state changes (AppModel republishes it to SwiftUI).
     var onStateChange: (() -> Void)?
 
@@ -45,22 +43,19 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     /// Whether we've asked CoreLocation for continuous updates (it doesn't tell us if it silently dropped them).
     private var isStreaming = false
     private var lastUpdateAt = Date()
-    /// iOS 17+: keeps the app "in use" in the background. Without it, iOS only grants ~10 s of runtime per location
-    /// event, so a phone sitting still gets suspended and can't hear location requests on the socket.
+    /// iOS 17+: keeps a timed share updating after the app leaves the screen. The system shows the blue location
+    /// indicator for the whole session, so this exists only while a timed share is running.
     private var backgroundSession: AnyObject?
-    /// True only when the background session was started while the app was on screen. iOS ignores a session
-    /// started during a background relaunch (e.g. after the user swiped the app away), so until the app is
-    /// opened again we can't actually answer requests and must not claim we can.
-    private(set) var liveArmed = false {
-        didSet { if liveArmed != oldValue { onStateChange?() } }
-    }
+    /// True only when that session was started while the app was on screen. iOS ignores a session started during
+    /// a background relaunch, so a timed share resumed that way waits until the app is opened.
+    private var sessionStartedInForeground = false
 
     /// Exit geofence redrawn around every shared location. Apple recommends ≥ 100 m for reliable region events.
     private static let geofenceID = "com.bensanzone.amidst.last-shared"
     private let geofenceRadius: CLLocationDistance = 150
 
-    /// CLBackgroundActivitySession (iOS 17+) is what lets live mode keep the app awake. Debug builds can pretend to be
-    /// on iOS 15/16 with the `-simulateIOS16` launch argument, since Xcode 27 can't run those simulators.
+    /// CLBackgroundActivitySession (iOS 17+) keeps a timed share updating in the background. Debug builds can pretend
+    /// to be on iOS 15/16 with the `-simulateIOS16` launch argument, since Xcode 27 can't run those simulators.
     static var supportsBackgroundSession: Bool {
         #if DEBUG
         // `simctl launch` swallows dash arguments, so also accept SIMCTL_CHILD_ZOOD_SIMULATE_IOS16=1.
@@ -113,11 +108,6 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         manager.requestLocation()
     }
 
-    func setLive(_ live: Bool) {
-        liveRequested = live
-        applyStreamingConfiguration()
-    }
-
     func setTimedSharing(_ on: Bool) {
         guard on != isTimedSharing else { return }
         isTimedSharing = on
@@ -132,7 +122,6 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
 
     func stopAll() {
         isEnabled = false
-        liveRequested = false
         isTimedSharing = false
         restartTask?.cancel()
         restartTask = nil
@@ -175,12 +164,13 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
             manager.desiredAccuracy = kCLLocationAccuracyBest
             manager.distanceFilter = kCLDistanceFilterNone
         } else {
-            // Hundred-meter accuracy is served mostly by Wi-Fi/cell, which is what keeps live mode affordable.
+            // Hundred-meter accuracy is served mostly by Wi-Fi/cell, so the open map doesn't need GPS.
             manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
             manager.distanceFilter = 50
         }
-        // Re-evaluated on every call, so granting "Always" later switches live mode on without a restart.
-        let backgroundStream = isLive || wantsFreshFix || isTimedSharing
+        // Continuous background updates exist only to finish a Refresh this process received, or to run a timed
+        // share. Live Requests while the app is closed are handled by the Location Push extension.
+        let backgroundStream = wantsFreshFix || isTimedSharing
         let stream = isEnabled && hasAnyPermission && (backgroundStream || isForeground)
         // A timed share keeps going in the background even with While Using permission; that requires (and
         // shows) the system's background location indicator.
@@ -197,22 +187,21 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
 
     private func updateBackgroundSession() {
         guard #available(iOS 17, *), Self.supportsBackgroundSession else { return }
-        if isLive || isTimedSharing {
-            if backgroundSession == nil || (!liveArmed && isForeground) {
+        if isTimedSharing {
+            if backgroundSession == nil || (!sessionStartedInForeground && isForeground) {
                 (backgroundSession as? CLBackgroundActivitySession)?.invalidate()
                 backgroundSession = CLBackgroundActivitySession()
-                liveArmed = isForeground
+                sessionStartedInForeground = isForeground
             }
         } else {
             (backgroundSession as? CLBackgroundActivitySession)?.invalidate()
             backgroundSession = nil
-            liveArmed = false
+            sessionStartedInForeground = false
         }
     }
 
-    /// Stop and start again. Live mode only keeps the app alive while CoreLocation is actively streaming, and an
-    /// interruption (locationd restart, transient error) can leave the stream dead without telling us, after which
-    /// iOS suspends the app and the socket goes quiet.
+    /// Stop and start again. A timed share or an in-progress Refresh only keeps updating while CoreLocation is
+    /// actively streaming, and an interruption can leave that stream dead without telling us.
     private func restartStreaming(after delay: UInt64 = 1_000_000_000) {
         guard restartTask == nil else { return }
         restartTask = Task { [weak self] in
@@ -251,8 +240,8 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
 
     /// Replace the exit geofence so leaving the area around where friends last saw us wakes the app, even if it was
     /// suspended or terminated. Finer-grained than significant-change monitoring (~500 m, cell-tower based).
-    /// Mainly for iOS 15/16, which can't keep live mode awake. Where region monitoring isn't available (it's
-    /// deprecated on iOS 17+ and absent in the simulator) we skip it and rely on significant change and visits.
+    /// Where region monitoring isn't available (it's deprecated on iOS 17+ and absent in the simulator) we skip
+    /// it and rely on significant change and visits.
     private func updateGeofence(around location: CLLocation) {
         guard hasAlwaysPermission, CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else {
             log.notice("geofence skipped: always=\(self.hasAlwaysPermission, privacy: .public) available=\(CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self), privacy: .public)")
@@ -295,12 +284,11 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard isEnabled else { return }
-        // Any delivery is a chance to re-arm live mode. A long gap means the stream had died and this is a
-        // significant-change wake after a suspension, so restart the stream to stay alive from here on.
+        // A long gap during a timed share means the stream died (a significant-change wake, or locationd
+        // restarting). Start it again so the share keeps updating. Baseline wakes must not start it.
         let now = Date()
-        if isLive, !isStreaming || now.timeIntervalSince(lastUpdateAt) > 120 {
+        if isTimedSharing, !isStreaming || now.timeIntervalSince(lastUpdateAt) > 120 {
             restartStreaming(after: 0)
-            if !isForeground { onBackgroundWake?() }
         }
         lastUpdateAt = now
         if !isStreaming { log.notice("wake: significant change") }
@@ -321,20 +309,12 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didVisit visit: CLVisit) {
-        if isLive {
-            restartStreaming(after: 0)
-            if !isForeground { onBackgroundWake?() }
-        }
-        // Arriving somewhere or leaving: worth a precise update.
+        // Arriving somewhere or leaving: worth a precise update, then go back to sleep.
         handleBackgroundTrigger("visit")
     }
 
     func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
         guard region.identifier == Self.geofenceID else { return }
-        if isLive {
-            restartStreaming(after: 0)
-            if !isForeground { onBackgroundWake?() }
-        }
         handleBackgroundTrigger("left geofence")
     }
 
@@ -344,12 +324,14 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         if (error as? CLError)?.code == .denied { return }
-        // Includes "location unavailable" after a locationd interruption: restart so live mode keeps us alive.
+        // Includes "location unavailable" after a locationd interruption during a timed share or Refresh.
+        guard wantsFreshFix || isTimedSharing else { return }
         restartStreaming()
     }
 
     func locationManagerDidPauseLocationUpdates(_ manager: CLLocationManager) {
-        // We disable automatic pausing, but if iOS pauses anyway, resume immediately.
+        // We disable automatic pausing, but if iOS pauses a share or Refresh anyway, resume immediately.
+        guard wantsFreshFix || isTimedSharing else { return }
         restartStreaming(after: 0)
     }
 }

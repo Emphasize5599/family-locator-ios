@@ -26,7 +26,7 @@ nonisolated enum SharedContainer {
 
     private static let liveRequestsKey = "liveRequestsEnabled"
 
-    /// The app's Live Requests setting, copied here so the extension honours it. Missing means "don't answer".
+    /// Copied here so the extension can answer a Refresh. An iPhone always sets this on. Missing means "don't answer".
     static var liveRequestsEnabled: Bool {
         get { UserDefaults(suiteName: appGroup)?.object(forKey: liveRequestsKey) as? Bool ?? false }
         set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: liveRequestsKey) }

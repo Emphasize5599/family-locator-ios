@@ -6,7 +6,7 @@ import UIKit
 /// The relay asks Apple to deliver a location push; iOS wakes this extension on this iPhone, which does what the
 /// app does for a Live Request: tell the friend it's starting, get one fix, encrypt it on the phone separately for
 /// every friend we share with, drop the copies in their Zood boxes, and tell the friend it's finished. Nothing
-/// leaves the phone unencrypted. It only answers friends we share with, and only while Live Requests is on.
+/// leaves the phone unencrypted. It only answers friends we share with. An iPhone always leaves Live Requests on.
 final class LocationPushService: NSObject, CLLocationPushServiceExtension, CLLocationManagerDelegate {
     private var completion: (() -> Void)?
     private var manager: CLLocationManager?

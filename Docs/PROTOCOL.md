@@ -46,7 +46,7 @@ Blocked IDs live in the end-to-end encrypted `blocked` backup field. The server 
 ### Fork extension (this project)
 `location_info` (and `location_update_request_received`) carry extra fields:
 - `platform`: `"ios"` | `"android"`
-- `live_requests`: Bool — device currently holds a socket and can answer `location_update_request`.
+- `live_requests`: Bool — device can answer `location_update_request` right now. On iPhone this is true while the app is open with location access, or while Always access and a location-push token are set so Apple can wake the phone. An iPhone always registers for push. An iPhone backup always stores `live_requests_enabled: true` and ignores an off value from Android. Android still has a Live Requests switch for its always-connected service.
 Stock Zood ignores them. Absent fields leave the sender’s capabilities unknown and Refresh available.
 
 Fork-only message types (sent only to friends who have reported `platform`/`live_requests`, so stock Zood never
@@ -54,7 +54,7 @@ receives them):
 - `device_status_request` (no fields), sent transient + urgent: "can you answer location requests right now?"
   Sent before showing Unsupported for a friend whose cached `live_requests` is `false`, at most once a minute.
 - `device_status` (`platform`, `live_requests`), the transient + urgent reply. Only sent to friends we share with.
-  A phone that isn't listening never receives the transient request. On iOS a timed-out probe leaves manual Refresh available. An explicit negative reply is shown as temporary for 30 seconds.
+  A phone that isn't listening never receives the transient Zood request. On iPhone, Fast delivery also sends an Apple location push, which the extension answers without that socket. On iOS a timed-out probe leaves manual Refresh available. An explicit negative reply is shown as temporary for 30 seconds.
 
 ## Location sharing
 - Grant: generate random 16-byte box id = our *sending* box, send `location_sharing_grant{drop_box}` message. Receiver stores it as its *receiving* box for us.

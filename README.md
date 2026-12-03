@@ -9,8 +9,11 @@ The companion Android build is [Emphasize5599/george](https://github.com/Emphasi
 
 ## How it differs from Zood
 Zood's server sends push notifications only to the original apps, so this app (and the Android fork) can't
-receive them. Instead, **Live Requests** keeps a low-power background connection open so family can tap
-**Refresh** to get your current location. Both apps add compatibility metadata to the encrypted location messages they send:
+receive them. Amidst uses its own relay instead. A friend's **Refresh** wakes this iPhone through
+Apple location push, takes one fix, and sends it encrypted. An iPhone always records Live Requests as on.
+Amidst
+does not keep location running just to wait for that request. Movement updates still go out through the
+lower-power significant-change, visit, and geofence monitors. Both apps add compatibility metadata to the encrypted location messages they send:
 
 - `platform`: `ios` or `android`
 - `live_requests`: whether this phone can currently answer a Refresh

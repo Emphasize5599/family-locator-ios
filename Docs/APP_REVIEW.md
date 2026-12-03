@@ -100,7 +100,7 @@ Amidst is an open-source app for sharing your location with family and friends y
 
 Sign in with the credentials in the Sign-in fields. The map shows a fictional companion at the Golden Gate Bridge. You can view this saved test pin without giving the app access to your own location. The demo starts with your location sharing turned off.
 
-To test Live Requests, sign the companion into a second compatible device, allow background location, and enable Live Requests. On the reviewer device, open the companion’s card and tap Refresh. On iPhone, Live Requests requires iOS 17 or later. iOS 15 and 16 can send movement-triggered updates. Location sharing and Live Requests depend on the user’s permissions and the device’s background availability.
+To test a live location request, sign the companion into a second compatible device and allow Always location access. On the reviewer device, open the companion’s card and tap Refresh. The companion can answer with Amidst closed. The location indicator appears while Amidst is open and while a timed share is running. Movement updates continue either way.
 
 Companion username: [PRIVATE COMPANION USERNAME]
 Companion password: [PRIVATE COMPANION PASSWORD]
@@ -144,7 +144,7 @@ I missed that part, too. I wanted an iPhone app that let me share where I was wi
 
 With Amidst, your location is encrypted on your phone before it’s sent. The people you share with can see it, and the service that delivers it can’t read it. The app’s source code is public, so anyone (or any AI) can see how that works. There are no ads or in-app purchases.
 
-• Check how the trip is going. See the locations family and friends choose to share with you on one map. If they’ve turned on Live Requests, you can ask their phone for an updated location.
+• Check how the trip is going. See the locations family and friends choose to share with you on one map. You can ask their phone for a fresh location.
 
 • Choose who can see you. Add people by username and turn sharing on or off for each person. You can accept a friend request without sharing your own location.
 

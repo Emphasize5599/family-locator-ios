@@ -136,7 +136,7 @@ struct ReviewSetup {
 
         The reviewer account has one receiving-only sample friend at the Golden Gate Bridge. This is labeled sample data in the review notes; it is not a live person. The reviewer account does not share its own location with that friend by default.
 
-        Use the companion account on a second device to test real sharing and Refresh. Both devices must stay online with the required location permissions and Live Requests enabled. Without a companion device running, the saved sample location remains available, but Refresh is unsupported.
+        Use the companion account on a second device to test real sharing and Refresh. Both devices must stay online with Always location access. Without a companion device running, the saved sample location remains available, but Refresh is unsupported.
 
         Enter the reviewer credentials only into App Store Connect's private review fields. Do not publish them or commit this folder. If a reviewer deletes the account, rerun setup with a new private state folder before the next submission. Rerunning with the same folder resets the sample fixtures; do not do that during an active review.
         """

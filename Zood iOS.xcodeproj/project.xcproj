@@ -75,7 +75,7 @@
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "CODE_SIGN_ENTITLEMENTS": "Amidst.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION": "83",
+        "CURRENT_PROJECT_VERSION": "84",
         "DEVELOPMENT_TEAM": "ZQ357M85HS",
         "ENABLE_APP_SANDBOX": "YES",
         "ENABLE_PREVIEWS": "YES",
@@ -137,7 +137,7 @@
       "build-settings": {
         "CODE_SIGN_ENTITLEMENTS": "AmidstLocationPush.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION": "83",
+        "CURRENT_PROJECT_VERSION": "84",
         "DEVELOPMENT_TEAM": "ZQ357M85HS",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "AmidstLocationPush/Info.plist",

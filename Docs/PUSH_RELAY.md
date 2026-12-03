@@ -19,13 +19,12 @@ Message envelopes pass through in memory and are never stored or logged.
 
 | Platform | Choice | Service | Notes |
 | --- | --- | --- | --- |
-| iPhone | **Fast** (default) | `apns` (+ `apns-location`) | Instant. Live Requests can wake the phone and get its location with the app closed (Location Push Service Extension, needs "Always" location). |
-| iPhone | **Private** | none | No push token leaves the phone. The app checks in the background when iOS lets it, so notifications are late or missed. Like Session's slow mode. |
+| iPhone | Apple Push | `apns` (+ `apns-location`) | The only iPhone choice. A friend's Refresh wakes the phone and gets its location with Amidst closed (Location Push Service Extension, needs "Always" location). |
 | Android (Play build) | **Google** (default) | `fcm` | Firebase Cloud Messaging. |
 | Android (both builds) | **UnifiedPush** | `unifiedpush` | Libre: through a distributor app the user installs (for example ntfy). Default on the GitHub build when a distributor is present. |
 | Android (both builds) | **Off** | none | Today's behaviour: the always-connected Live Requests service. |
 
-Choosing **Private** or **Off** deletes the phone's registration from the relay.
+Choosing **Off** on Android deletes that phone's registration from the relay. An iPhone always registers.
 
 ## Authentication: Zood keys, no passwords
 

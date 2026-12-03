@@ -2,28 +2,6 @@ import CoreLocation
 import CryptoKit
 import Foundation
 
-/// How this iPhone hears about new activity while Amidst isn't open. Chosen per device in Settings.
-enum NotificationDelivery: String, CaseIterable, Identifiable, Sendable {
-    /// Apple Push through the Amidst notification relay: instant.
-    case fast
-    /// Never contacts the relay; Amidst catches up when iOS gives it background time.
-    case `private`
-
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .fast: return String(localized: "Fast")
-        case .private: return String(localized: "Private")
-        }
-    }
-
-    static let storageKey = "notificationDelivery"
-    static var current: NotificationDelivery {
-        get { UserDefaults.standard.string(forKey: storageKey).flatMap(Self.init(rawValue:)) ?? .fast }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: storageKey) }
-    }
-}
-
 /// Client for the Amidst push relay (Docs/PUSH_RELAY.md). The relay only rings the doorbell: Zood still stores and
 /// delivers every message. Each request is proven with this account's Zood key (a `crypto_box` to the relay's
 /// published key), so no password or Zood access token ever reaches the relay.
@@ -82,13 +60,9 @@ enum NotificationDelivery: String, CaseIterable, Identifiable, Sendable {
 
     // MARK: Registration
 
-    /// Registers (Fast) or removes (Private) this iPhone with the relay. Cheap to call often: it skips the network
-    /// when nothing changed since the last successful registration.
+    /// Registers this iPhone with the relay. Cheap to call often: it skips the network when nothing changed
+    /// since the last successful registration.
     func sync(_ credentials: Credentials) async {
-        if NotificationDelivery.current == .private {
-            await unregister(credentials)
-            return
-        }
         guard let token = apnsToken else { return }
         var body: [String: String] = ["service": "apns", "token": token.hexString, "environment": Self.environment]
         if let locationToken { body["locationToken"] = locationToken.hexString }
@@ -100,7 +74,7 @@ enum NotificationDelivery: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Removes this iPhone from the relay (Private mode, log out, account deletion).
+    /// Removes this iPhone from the relay (log out or account deletion).
     func unregister(_ credentials: Credentials) async {
         guard UserDefaults.standard.string(forKey: Self.registeredKey) != nil else { return }
         let path = "/v1/users/\(credentials.userID.hexString)/devices/\(Self.deviceID)"
@@ -123,9 +97,7 @@ enum NotificationDelivery: String, CaseIterable, Identifiable, Sendable {
 
     /// Asks the relay to wake a friend's phones after a message was delivered to their Zood inbox. Best effort:
     /// the message is already safely in Zood, so a failure here only means the friend hears about it later.
-    /// In Private mode this iPhone never contacts the relay, so it doesn't wake others either.
     func wake(_ recipient: Data, kind: String, envelope: EncryptedData?, credentials: Credentials) async {
-        guard NotificationDelivery.current == .fast else { return }
         struct Envelope: Encodable { var cipherText: Data; var nonce: Data; var sentDate: Int64 }
         struct Wake: Encodable { var kind: String; var envelope: Envelope? }
         let body = Wake(kind: kind, envelope: envelope.map {

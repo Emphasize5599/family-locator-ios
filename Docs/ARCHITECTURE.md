@@ -23,7 +23,7 @@ Amidst shows where your family and friends are. It talks to the existing Zood se
 | `Core/FriendFolders.swift`, `Core/TimedShare.swift` | Friend-bar folders, and temporary links for people without the app. |
 | `Views/` | SwiftUI screens. `MainView` is the map, `FriendPanel` the friend card, `SettingsView` settings. |
 | `Shared/` | Code compiled into both the app and the Location Push extension: crypto, the Zood API, message formats, storage. |
-| `Core/PushRelay.swift`, `AmidstLocationPush/` | Fast/Private notification delivery through the push relay (`Docs/PUSH_RELAY.md`), and the extension that answers Live Requests while Amidst is closed. |
+| `Core/PushRelay.swift`, `AmidstLocationPush/` | Notification delivery through the push relay (`Docs/PUSH_RELAY.md`), and the extension that answers a Refresh while Amidst is closed. |
 | `Core/ScreenshotTour.swift` | Debug only: fictional data for screenshots. Compiled out of release builds. |
 
 The signed-out welcome tour previews the device’s appearance before account creation. After sign-in, Location Setup edits account-backed sharing preferences and can request iOS location access. The foreground reconnect notice appears after seven continuous seconds without the live socket. On resume, iOS keeps a healthy socket and reconnects a stale one while the inbox and location catch-up still run.
@@ -43,4 +43,4 @@ Requests, approvals, names and photos travel the same way, through each user's e
 - **Blocks win.** A block is saved before any network call, and data from blocked people is dropped on arrival.
 - **Stay compatible.** The Android apps read the same messages and backup. New fields must be optional, and old clients must keep working when they're missing.
 - **Ask before sharing.** Nothing from a stranger appears until the user approves it in Requests.
-- **Battery matters.** Background work exists only for location sharing and live requests (App Review guideline 2.5.4).
+- **Battery matters.** Background work exists only for location sharing and live requests (App Review guideline 2.5.4). Movement uses significant-change, visit, and geofence monitoring. Continuous location and the status-bar indicator stay on only while a timed share is running, or while Amidst is on screen. A Refresh while the app is closed is answered by the Location Push extension.

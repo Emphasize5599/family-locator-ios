@@ -16,7 +16,8 @@ enum UpdateRequestStatus: Equatable {
     func receivingLocation(at time: Date, previousTime: Date?) -> Self {
         if let previousTime, time <= previousTime { return self }
         switch self {
-        case .sent, .responded(.starting, _):
+        case .sent, .responded(.starting, _), .noResponse:
+            // A location push can land after the card has already said there was no answer.
             return .responded(.finished, Date())
         default:
             return self
@@ -39,7 +40,7 @@ enum RequestCapability: Equatable {
     /// Their last report said they couldn't answer, and we're asking their phone again before saying so.
     /// They don't share their location with us, so there's nothing to request.
     case notSharing
-    /// Their phone told us it isn't holding a live connection (an iPhone, or the Android fork, with Live Requests off).
+    /// Their phone reported that it can't answer a Refresh right now.
     case unsupported(Platform?)
 }
 
@@ -65,14 +66,6 @@ final class AppModel: ObservableObject {
     /// Kept here rather than in a view so a link opened while signed out is still handled right after sign-in.
     @Published var pendingFriendLink: PendingFriendLink?
     @Published var openRequestsFromNotification = false
-    /// Fast (Apple Push through the Amidst relay) or Private (no relay; background catch-up only). Per device.
-    @Published var notificationDelivery = NotificationDelivery.current {
-        didSet {
-            guard notificationDelivery != oldValue else { return }
-            NotificationDelivery.current = notificationDelivery
-            updatePushRegistration()
-        }
-    }
     /// Talks to the Amidst push relay (see PushRelay.swift and Docs/PUSH_RELAY.md).
     let pushRelay = PushRelay()
     /// The running timed share, if any (see `TimedShare`).
@@ -111,8 +104,7 @@ final class AppModel: ObservableObject {
                 UserDefaults.standard.set(data, forKey: Self.preferencesKey(account))
             }
             if oldValue.liveRequestsEnabled != accountPreferences.liveRequestsEnabled {
-                applyLiveMode()
-                updatePushRegistration() // location pushes only while Live Requests is on
+                updatePushRegistration() // location pushes follow the forced-on Live Requests value
                 if phase == .signedIn { Task { await shareCurrentLocation() } }
             }
             if phase == .signedIn { scheduleBackup() }
@@ -141,8 +133,9 @@ final class AppModel: ObservableObject {
         var preferences = backup ?? saved ?? AccountPreferences()
         preferences.shareWithNewFriends = preferences.shareWithNewFriends ?? saved?.shareWithNewFriends
             ?? defaults.object(forKey: "shareWithNewFriends." + id) as? Bool ?? true
-        preferences.liveRequestsEnabled = preferences.liveRequestsEnabled ?? saved?.liveRequestsEnabled
-            ?? defaults.object(forKey: "liveRequestsEnabled") as? Bool ?? true
+        // An iPhone always answers a Refresh. An off value from this phone or from an Android backup is ignored.
+        // The next backup records on, so Android turns its Live Requests service on after this phone is used.
+        preferences.liveRequestsEnabled = true
         preferences.folderColumns = preferences.folderColumns ?? saved?.folderColumns
             ?? defaults.object(forKey: FolderGrid.columnsKey) as? Int ?? FolderGrid.defaultColumns
         preferences.folderRows = preferences.folderRows ?? saved?.folderRows
@@ -193,10 +186,6 @@ final class AppModel: ObservableObject {
         }
         location.onShareableLocation = { [weak self] loc in
             Task { await self?.upload(location: loc) }
-        }
-        location.onBackgroundWake = { [weak self] in
-            guard let self, liveRequestsEnabled else { return }
-            socket?.recoverIfStale()
         }
         // Views read permission state through the model, so forward LocationService changes.
         location.onStateChange = { [weak self] in
@@ -361,17 +350,15 @@ final class AppModel: ObservableObject {
         local.friends.values.map { $0.forDisplay() }.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
     }
 
-    /// The live flag we advertise. Only true if the setting is on *and* iOS will actually let us stay alive.
+    /// The live flag we advertise. True while this process can answer, or while Apple location push can wake the
+    /// extension after Amidst is closed. The extension path needs Always access and a location-push token.
+    /// While Using access can answer only while the app is open.
     var advertisesLiveRequests: Bool {
-        // Staying awake in the background needs CLBackgroundActivitySession (iOS 17+). Older iPhones get suspended
-        // while stationary, so they honestly report that they can't answer Refresh.
         if isForeground && location.hasAnyPermission { return true }
-        return LocationService.supportsBackgroundSession && liveRequestsEnabled
-            && location.hasAlwaysPermission && location.liveArmed
+        return liveRequestsEnabled
+            && location.hasAlwaysPermission
+            && pushRelay.locationToken != nil
     }
-
-    /// Whether this iPhone's iOS version can support Live Requests at all.
-    var deviceSupportsLiveRequests: Bool { LocationService.supportsBackgroundSession }
 
     // MARK: - Sign up / log in / log out
 
@@ -592,7 +579,6 @@ final class AppModel: ObservableObject {
         socket.start()
         startInboxPolling()
         location.startBaseline()
-        applyLiveMode()
         updatePushRegistration()
         Task { await restoreLinkedContactPhotos() }
         Task {
@@ -601,20 +587,15 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Fast: ask iOS for an APNs token (it arrives in `pushTokenChanged`) and register it with the relay.
-    /// Private: remove this iPhone from the relay. Safe to call often.
+    /// Asks iOS for an APNs token (it arrives in `pushTokenChanged`) and registers it with the relay. Safe to call often.
     func updatePushRegistration() {
         guard phase == .signedIn, let credentials, !ScreenshotTour.isEnabled else { return }
         // The Location Push extension reads this copy (it can't see the app's own settings).
         SharedContainer.liveRequestsEnabled = liveRequestsEnabled
         let relay = pushRelay
-        if notificationDelivery == .fast {
-            UIApplication.shared.registerForRemoteNotifications()
-            if liveRequestsEnabled {
-                relay.startLocationPushes { [weak self] in self?.pushTokenChanged(nil) }
-            } else {
-                relay.stopLocationPushes()
-            }
+        UIApplication.shared.registerForRemoteNotifications()
+        if liveRequestsEnabled {
+            relay.startLocationPushes { [weak self] in self?.pushTokenChanged(nil) }
         } else {
             relay.stopLocationPushes()
         }
@@ -625,20 +606,21 @@ final class AppModel: ObservableObject {
     func pushTokenChanged(_ token: Data?) {
         if let token { pushRelay.apnsToken = token }
         guard phase == .signedIn, let credentials else { return }
+        // A nil token means the location-push token changed. Friends can only be told we answer while closed
+        // once that token exists, and they need to be told when it goes away.
+        let locationCapabilityChanged = token == nil
         let relay = pushRelay
-        Task { await relay.sync(credentials) }
-    }
-
-    /// Live Requests keeps location (and so the app) running in the background so family can ask for a fresh
-    /// location. It only applies while signed in and when the user has it turned on.
-    private func applyLiveMode() {
-        location.setLive(phase == .signedIn && liveRequestsEnabled)
+        Task {
+            await relay.sync(credentials)
+            if locationCapabilityChanged { await self.shareCurrentLocation() }
+        }
     }
 
     /// The app came to the foreground: recover a stale socket, catch up on
     /// anything missed, and check we weren't signed in on another phone meanwhile.
     func sceneDidBecomeActive() {
         guard !ScreenshotTour.isEnabled else { return }
+        let couldAnswerWhileClosed = advertisesLiveRequests
         let returningFromBackground = !isForeground
         isForeground = true
         if timedShare?.isExpired == true { stopTimedShare() }
@@ -648,8 +630,8 @@ final class AppModel: ObservableObject {
         if returningFromBackground { socket?.recoverIfStale() }
         socket?.start()
         startInboxPolling()
-        applyLiveMode()
         updatePushRegistration()
+        if !couldAnswerWhileClosed { Task { await shareCurrentLocation() } }
         Task {
             await refresh()
             await checkStillActiveDevice()
@@ -678,14 +660,19 @@ final class AppModel: ObservableObject {
         signedOutElsewhere = true
     }
 
-    /// Stops foreground-only work (inbox polling) to save battery once the app leaves the screen.
+    /// Stops foreground-only work once the app leaves the screen. Continuous location stops too, unless a timed
+    /// share is running. A Refresh after that is answered by the Location Push extension, not by staying awake.
     func sceneDidEnterBackground() {
+        let couldAnswerWhileClosed = advertisesLiveRequests
         isForeground = false
         inboxPoll?.cancel()
         inboxPoll = nil
         location.setForeground(false)
         if phase == .signedIn, !ScreenshotTour.isEnabled { RefreshDelegate.schedule() }
-        // Without live mode iOS will suspend us shortly; the socket goes with it and that's expected.
+        // While Using: we could answer on screen and cannot once suspended.
+        if phase == .signedIn, couldAnswerWhileClosed != advertisesLiveRequests {
+            Task { await shareCurrentLocation() }
+        }
     }
 
     /// While the app is open, checks the inbox every 10 seconds as a safety net in case a socket push was missed.
@@ -1032,7 +1019,7 @@ final class AppModel: ObservableObject {
             updateFriend(user.userID) { Self.recordDevice(from: comm, into: &$0) }
             let requestDate: Date
             switch requestStatuses[user.userID] {
-            case .sent(let date), .responded(.starting, let date): requestDate = date
+            case .sent(let date), .responded(.starting, let date), .noResponse(let date): requestDate = date
             default: return
             }
             switch action {
@@ -1871,8 +1858,9 @@ final class AppModel: ObservableObject {
         scheduleBackup()
     }
 
-    /// Asks a friend's phone for a fresh location (Refresh). If nothing answers within 30 seconds the card says so,
-    /// because transient requests only reach phones that are online right now.
+    /// Asks a friend's phone for a fresh location (Refresh). The Zood message is transient, and Fast delivery also
+    /// wakes their phone with a location push. If nothing answers within 30 seconds the card says so; a late fix
+    /// or acknowledgement still counts.
     func requestLocationUpdate(from friend: Friend) async {
         let sentAt = Date()
         let id = friend.id
@@ -2147,7 +2135,9 @@ final class AppModel: ObservableObject {
             return
         }
         var snapshot = Snapshot()
-        snapshot.preferences = accountPreferences
+        var preferences = accountPreferences
+        preferences.liveRequestsEnabled = true
+        snapshot.preferences = preferences
         snapshot.activeDevice = DeviceSession.record(for: credentials.userID, remote: remote?.activeDevice)
         snapshot.users = local.users.values.map { .init(userId: $0.userID, publicKey: $0.publicKey, username: $0.username) }
         var sharedPhotoBytes = BackupAvatar.totalBytes

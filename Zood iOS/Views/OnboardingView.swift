@@ -420,16 +420,15 @@ struct LocationSetupView: View {
                     OnboardingIntro(
                         symbol: "location.circle",
                         title: "Location Setup",
-                        detail: "Choose how to share with new friends and respond to requests. You can change both settings later."
+                        detail: "Choose whether to share your location with new friends. You can change this later."
                     )
                     .listRowBackground(Color.clear)
                 }
 
                 Section {
                     DefaultSharingToggle()
-                    Toggle("Live Requests", isOn: $model.liveRequestsEnabled).tint(.zoodBlue)
                 } footer: {
-                    Text(DefaultSharingToggle.explanation + " " + DefaultSharingToggle.liveExplanation)
+                    Text(DefaultSharingToggle.explanation + " " + DefaultSharingToggle.refreshExplanation)
                 }
 
                 Section {
@@ -477,7 +476,7 @@ struct DefaultSharingToggle: View {
     @EnvironmentObject private var model: AppModel
 
     static let explanation = "Share when you choose Approve & Share or someone uses a one-time link you create with sharing on. You can turn off sharing on any friend’s card."
-    static let liveExplanation = "Live Requests lets friends you already share with ask your phone for a fresh location. Location and background permissions are managed on this phone."
+    static let refreshExplanation = "Friends you share with can ask this iPhone for a fresh location. Allow Always location access so Apple can wake the phone while Amidst is closed."
 
     var body: some View {
         Toggle(isOn: Binding(get: { model.sharesWithNewFriends }, set: { model.sharesWithNewFriends = $0 })) {
