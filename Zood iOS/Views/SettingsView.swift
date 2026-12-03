@@ -417,6 +417,7 @@ struct SharingOverview: View {
     @State private var selectedFriend: Friend?
     @State private var confirmsStopLink = false
     @State private var selectedTemporaryFriend: Friend?
+    @State private var selectedTemporaryLive = false
 
     var body: some View {
         List {
@@ -448,8 +449,11 @@ struct SharingOverview: View {
                                 Text("Live until \(share.endsAt.formatted(date: .abbreviated, time: .shortened))")
                             }
                             Text("Last location visible until \(share.visibleUntil.formatted(date: .abbreviated, time: .shortened))")
-                            Button("Stop", role: .destructive) { selectedTemporaryFriend = friend }
-                                .buttonStyle(.borderless)
+                            Button(share.isLive() ? "End Temporary Share" : "Hide Last Location", role: .destructive) {
+                                selectedTemporaryLive = share.isLive()
+                                selectedTemporaryFriend = friend
+                            }
+                            .prominentActionStyle(tint: .zoodRed)
                         }
                     }
                 }
@@ -471,10 +475,17 @@ struct SharingOverview: View {
         } message: { friend in
             Text("\(friend.displayName) will stop receiving your location.")
         }
-        .confirmationDialog("End temporary sharing?",
+        .confirmationDialog("Change temporary sharing?",
                             isPresented: Binding(get: { selectedTemporaryFriend != nil }, set: { if !$0 { selectedTemporaryFriend = nil } }),
                             presenting: selectedTemporaryFriend) { friend in
-            Button("End Temporary Share", role: .destructive) { Task { await model.stopTemporaryShare(with: friend) } }
+            if let share = friend.outgoingTemporaryShare {
+                Button(selectedTemporaryLive ? "End Temporary Share" : "Hide Last Location", role: .destructive) {
+                    Task { await model.stopTemporaryShare(with: friend, matching: share, live: selectedTemporaryLive) }
+                }
+            }
+        }
+        .compatOnChange(of: selectedTemporaryFriend.flatMap { model.local.friends[$0.id]?.outgoingTemporaryShare?.isLive() }) { live in
+            if live != selectedTemporaryLive { selectedTemporaryFriend = nil }
         }
         .confirmationDialog("Stop sharing this link?", isPresented: $confirmsStopLink) {
             Button("Stop Sharing", role: .destructive) { model.stopTimedShare() }

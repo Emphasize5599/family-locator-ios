@@ -210,6 +210,7 @@ nonisolated struct Friend: Codable, Hashable, Sendable, Identifiable {
     var id: Data { user.userID }
     var weShare: Bool { sendingBoxID != nil }
     var theyShare: Bool { receivingBoxID != nil }
+    var theyShareLiveLocation: Bool { theyShare || incomingTemporaryShare?.isLive() == true }
     var reportsLocationDisabled: Bool { theyShare && device?.locationEnabled == false }
     var reportsLowBattery: Bool { theyShare && location?.isLowBattery == true }
     var acceptsLocationWithoutNewRequest: Bool {

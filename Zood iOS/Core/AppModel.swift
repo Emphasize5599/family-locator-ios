@@ -1289,8 +1289,9 @@ final class AppModel: ObservableObject {
         if let fix = await location.freshFix() { await upload(location: fix) }
     }
 
-    func stopTemporaryShare(with friend: Friend) async {
-        guard let share = local.friends[friend.id]?.outgoingTemporaryShare else { return }
+    func stopTemporaryShare(with friend: Friend, matching expected: TemporaryFriendShare, live: Bool) async {
+        guard let share = local.friends[friend.id]?.outgoingTemporaryShare, share.canShow(),
+              expected == share, live == share.isLive() else { return }
         updateFriend(friend.id) { $0.outgoingTemporaryShare?.stopped = true }
         await sendTemporaryStop(share, to: friend.user)
         scheduleTemporaryShareExpiry()

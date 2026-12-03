@@ -166,6 +166,7 @@ struct FolderTile: View {
         LazyVGrid(columns: [GridItem(.fixed(mini), spacing: 4), GridItem(.fixed(mini), spacing: 4)], spacing: 4) {
             ForEach(members.prefix(4)) { friend in
                 AvatarView(username: friend.avatarName, imageData: friend.displayAvatar, size: mini)
+                    .opacity(friend.theyShareLiveLocation ? 1 : 0.5)
             }
         }
         .frame(width: size, height: size)

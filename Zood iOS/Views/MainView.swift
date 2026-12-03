@@ -580,7 +580,7 @@ struct MainView: View {
         } label: {
             VStack(spacing: Spacing.tight) {
                 FriendStatusAvatar(friend: preview, size: 52)
-                    .opacity(friend.theyShare ? 1 : 0.5)
+                    .opacity(friend.theyShareLiveLocation ? 1 : 0.5)
                     // While someone is held over the middle, a ring and a little growth say "let go to make a folder".
                     .overlay(Circle().stroke(Color.zoodBlue, lineWidth: 3).opacity(isFolderTarget ? 1 : 0))
                     .scaleEffect(isFolderTarget ? 1.12 : 1)
@@ -855,7 +855,7 @@ struct MainView: View {
         } label: {
             VStack(spacing: Spacing.tight) {
                 AvatarView(username: friend.avatarName, imageData: friend.displayAvatar, size: 52)
-                    .opacity(friend.theyShare ? 1 : 0.5)
+                    .opacity(friend.theyShareLiveLocation ? 1 : 0.5)
                 Text(friend.displayName)
                     .font(.caption)
                     .lineLimit(1)

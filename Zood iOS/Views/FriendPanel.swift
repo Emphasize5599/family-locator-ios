@@ -69,7 +69,8 @@ struct FriendPanel: View {
     @State private var blockError: String?
     @State private var showingSafetyNumber = false
     @State private var showingTemporaryShare = false
-    @State private var confirmingTemporaryStop = false
+    @State private var temporaryShareToStop: TemporaryFriendShare?
+    @State private var endingLiveShare = false
     @State private var linkingContact = false
     @State private var managingPhoto = false
     @State private var dragOffset: CGFloat = 0
@@ -90,24 +91,13 @@ struct FriendPanel: View {
                     } else {
                         header(friend).gesture(closeGesture)
                     }
-                    actions(friend)
-                    if let share = friend.outgoingTemporaryShare, share.canShow() {
-                        VStack(alignment: .leading, spacing: Spacing.tight) {
-                            if share.isLive() {
-                                Text("Live until \(share.endsAt.formatted(date: .abbreviated, time: .shortened))")
-                            }
-                            Text("Last location visible until \(share.visibleUntil.formatted(date: .abbreviated, time: .shortened))")
-                            Button("End Temporary Share", role: .destructive) { confirmingTemporaryStop = true }
-                        }
-                        .font(.footnote)
-                    } else if !friend.weShare, !ScreenshotTour.isStoreScene {
-                        Button("Share Temporarily…") { showingTemporaryShare = true }
-                    }
                     // iOS 16.4+ shows these as popovers from the (?); earlier versions open them inline here.
                     if let explanation, !Self.usesPopovers {
                         explanationTile(explanation, friend: friend)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
+                    temporarySharing(friend)
+                    actions(friend)
                 }
                 .padding(Spacing.large)
                 // Measure the content so the card can hug it. A PreferenceKey never got the measurement
@@ -139,9 +129,18 @@ struct FriendPanel: View {
             .sheet(isPresented: $showingTemporaryShare) {
                 TemporaryFriendShareEditor(friend: friend)
             }
-            .confirmationDialog("End temporary sharing?", isPresented: $confirmingTemporaryStop) {
-                Button("End Temporary Share", role: .destructive) { Task { await model.stopTemporaryShare(with: friend) } }
+            .confirmationDialog("Change temporary sharing?",
+                isPresented: Binding(get: { temporaryShareToStop != nil },
+                                     set: { if !$0 { temporaryShareToStop = nil } }),
+                presenting: temporaryShareToStop
+            ) { share in
+                Button(endingLiveShare ? "End Temporary Share" : "Hide Last Location", role: .destructive) {
+                    let live = endingLiveShare
+                    Task { await model.stopTemporaryShare(with: friend, matching: share, live: live) }
+                }
             }
+            .compatOnChange(of: friend.outgoingTemporaryShare?.isLive()) { _ in temporaryShareToStop = nil }
+            .compatOnChange(of: friend.outgoingTemporaryShare?.canShow()) { _ in temporaryShareToStop = nil }
             .sheet(isPresented: $linkingContact) {
                 ContactLinkView(friendID: friend.id).environmentObject(model)
             }
@@ -396,16 +395,8 @@ struct FriendPanel: View {
     @ViewBuilder
     private func regularStatus(_ friend: Friend, status: UpdateRequestStatus?, capability: RequestCapability) -> some View {
         if let share = friend.incomingTemporaryShare, share.canShow(),
-           friend.location?.time == friend.temporaryLocation?.time, let loc = friend.location {
-            VStack(alignment: .leading, spacing: Spacing.tight) {
-                if share.isLive() {
-                    updatedText(loc)
-                    Text("Temporary share · Ends \(share.endsAt.formatted(date: .abbreviated, time: .shortened))")
-                } else {
-                    Text("Last known · \(loc.time.relativeDescription)")
-                    Text("Visible until \(share.visibleUntil.formatted(date: .abbreviated, time: .shortened))")
-                }
-            }
+           friend.receivingBoxID == nil, friend.location == nil {
+            Text("Waiting for their first location…")
         } else if friend.reportsLocationDisabled {
             VStack(alignment: .leading, spacing: Spacing.tight) {
                 Text("Location services disabled")
@@ -422,7 +413,12 @@ struct FriendPanel: View {
                 HStack(spacing: Spacing.tight) { Text("Temporarily unavailable"); infoButton(for: .unsupported, friend: friend) }
             }
         } else if let loc = friend.location {
-            updatedText(loc)
+            if let share = friend.incomingTemporaryShare, share.canShow(), !share.isLive(),
+               friend.receivingBoxID == nil {
+                Text("Last known · \(loc.time.relativeDescription)")
+            } else {
+                updatedText(loc)
+            }
         } else {
             Text(friend.theyShare ? "Waiting for their first location…" : "Not sharing their location with you")
         }
@@ -440,6 +436,54 @@ struct FriendPanel: View {
     }
 
     // MARK: Actions
+
+    @ViewBuilder
+    private func temporarySharing(_ friend: Friend) -> some View {
+        if let incoming = friend.incomingTemporaryShare, incoming.canShow(),
+           incoming.isLive() || friend.temporaryLocation != nil {
+            temporaryStatus(incoming, outgoing: false)
+        }
+        if let outgoing = friend.outgoingTemporaryShare, outgoing.canShow() {
+            VStack(alignment: .leading, spacing: Spacing.tight) {
+                temporaryStatus(outgoing, outgoing: true)
+                Button {
+                    endingLiveShare = outgoing.isLive()
+                    temporaryShareToStop = outgoing
+                } label: {
+                    Label(outgoing.isLive() ? "End Temporary Share" : "Hide Last Location", systemImage: "location.slash")
+                        .frame(maxWidth: .infinity)
+                }
+                .prominentActionStyle(tint: .zoodRed)
+            }
+        } else if !friend.weShare, !ScreenshotTour.isStoreScene {
+            Button {
+                showingTemporaryShare = true
+            } label: {
+                Label("Share Temporarily", systemImage: "location.badge.clock")
+            }
+            .buttonStyle(.bordered)
+            .tint(.zoodBlueDark)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    private func temporaryStatus(_ share: TemporaryFriendShare, outgoing: Bool) -> some View {
+        let end = share.endsAt.formatted(date: .abbreviated, time: .shortened)
+        let visible = share.visibleUntil.formatted(date: .abbreviated, time: .shortened)
+        return VStack(alignment: .leading, spacing: Spacing.tight) {
+            Text(outgoing ? "Your location" : "Their location")
+                .fontWeight(.semibold)
+            if share.isLive() {
+                Text("Sharing temporarily until \(end)")
+            }
+            if share.visibleUntil > share.endsAt {
+                Text("Last location visible until \(visible)")
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(Color.cardSecondary)
+        .accessibilityElement(children: .combine)
+    }
 
     private func actions(_ friend: Friend) -> some View {
         HStack(spacing: Spacing.medium) {

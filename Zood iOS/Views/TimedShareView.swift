@@ -42,7 +42,7 @@ struct TimedShareView: View {
                         countdown
                         if editingEnd, let share = model.timedShare {
                             ShareEndPicker(end: share.expiresAt, mode: initialPickerMode, allowsDuration: true,
-                                           onCancel: closeEndPicker) { end in
+                                           onCancel: closeEndPicker) { end, _ in
                                 model.setTimedShareEnd(end)
                                 closeEndPicker()
                             }
@@ -138,10 +138,14 @@ struct TimedShareView: View {
         Button {
             withAnimation(.easeInOut(duration: 0.22)) { editingEnd.toggle() }
         } label: {
-            Image(systemName: "chevron.down")
-                .font(.caption.weight(.semibold))
+            Path { path in
+                path.move(to: CGPoint(x: 1, y: 1))
+                path.addLine(to: CGPoint(x: 6, y: 6))
+                path.addLine(to: CGPoint(x: 11, y: 1))
+            }
+                .stroke(Color.zoodBlueDark, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                .frame(width: 12, height: 7)
                 .rotationEffect(.degrees(editingEnd ? 180 : 0))
-                .foregroundStyle(Color.zoodBlueDark)
                 .frame(width: 26, height: 26)
                 .background(.quaternary, in: Circle())
                 .frame(width: 42, height: 44)
@@ -232,6 +236,7 @@ struct TemporaryFriendShareEditor: View {
     @State private var end: Date?
     @State private var retentionUntil: Date
     @State private var choosingEnd = false
+    @State private var duration: TimeInterval?
     @State private var error: String?
     @State private var isSending = false
 
@@ -252,7 +257,9 @@ struct TemporaryFriendShareEditor: View {
                     Button {
                         withAnimation(.easeInOut(duration: 0.22)) { choosingEnd.toggle() }
                     } label: {
-                        if let end {
+                        if let duration {
+                            Text(TimedShare.shortLabel(duration))
+                        } else if let end {
                             Text(end, format: .dateTime.month(.abbreviated).day().hour().minute())
                         } else {
                             Text("Choose")
@@ -262,11 +269,13 @@ struct TemporaryFriendShareEditor: View {
                     .accessibilityLabel("Choose when live updates end")
                 }
                 if choosingEnd {
-                    ShareEndPicker(end: end ?? Date().addingTimeInterval(1800), allowsDuration: false,
-                                   onCancel: { choosingEnd = false }) { newEnd in
+                    ShareEndPicker(end: duration.map { Date().addingTimeInterval($0) } ?? end ?? Date().addingTimeInterval(1800),
+                                   mode: duration == nil && end != nil ? .endTime : .duration, allowsDuration: true,
+                                   onCancel: { choosingEnd = false }) { newEnd, newDuration in
                         let retention = end.map { max(0, retentionUntil.timeIntervalSince($0)) } ?? 86_400
                         withAnimation(.easeInOut(duration: 0.22)) {
                             end = newEnd
+                            duration = newDuration
                             retentionUntil = newEnd.addingTimeInterval(retention)
                             choosingEnd = false
                         }
@@ -274,25 +283,30 @@ struct TemporaryFriendShareEditor: View {
                     .sharePickerCallout(pointerOffset: 0, alignment: .topTrailing)
                 }
                 if let end, !choosingEnd {
-                    DatePicker("Last location visible until", selection: $retentionUntil, in: end...,
+                    DatePicker(duration == nil ? "Last location visible until" : "Last location visible until (estimated)", selection: $retentionUntil, in: end...,
                                displayedComponents: [.date, .hourAndMinute])
                 }
                 if let error { Text(error).foregroundStyle(Color.zoodRed) }
-                Button("Start Sharing") {
+                Button {
                     guard let end else { return }
+                    let shareEnd = duration.map { Date().addingTimeInterval($0) } ?? end
+                    let retention = retentionUntil.timeIntervalSince(end)
                     isSending = true
                     Task {
                         defer { isSending = false }
                         do {
-                            try await model.startTemporaryShare(with: friend, until: end, retainFor: retentionUntil.timeIntervalSince(end))
+                            try await model.startTemporaryShare(with: friend, until: shareEnd, retainFor: retention)
                             dismiss()
                         } catch {
                             self.error = error.localizedDescription
                         }
                     }
+                } label: {
+                    Text("Start Temporary Share")
+                        .frame(maxWidth: .infinity)
                 }
-                .prominentActionStyle(tint: .zoodBlue)
-                .disabled(isSending || choosingEnd || end.map { $0 <= Date() || retentionUntil < $0 } != false)
+                .prominentActionStyle(tint: .zoodGreen)
+                .disabled(isSending || choosingEnd || end.map { (duration == nil && $0 <= Date()) || retentionUntil < $0 } != false)
             }
         }
     }
@@ -309,10 +323,10 @@ struct ShareEndPicker: View {
     private let earliest: Date
     private let allowsDuration: Bool
     let onCancel: () -> Void
-    let onSave: (Date) -> Void
+    let onSave: (Date, TimeInterval?) -> Void
 
     init(end: Date, mode: Mode = .endTime, allowsDuration: Bool,
-         onCancel: @escaping () -> Void, onSave: @escaping (Date) -> Void) {
+         onCancel: @escaping () -> Void, onSave: @escaping (Date, TimeInterval?) -> Void) {
         let now = Date()
         let earliest = Date(timeIntervalSince1970: (floor(now.timeIntervalSince1970 / 60) + 1) * 60)
         self.earliest = earliest
@@ -376,7 +390,7 @@ struct ShareEndPicker: View {
                 .tint(.zoodBlueDark)
 
                 Button {
-                    onSave(mode == .endTime ? end : Date().addingTimeInterval(duration))
+                    onSave(mode == .endTime ? end : Date().addingTimeInterval(duration), mode == .duration ? duration : nil)
                 } label: {
                     Text("Save")
                         .frame(maxWidth: .infinity)
