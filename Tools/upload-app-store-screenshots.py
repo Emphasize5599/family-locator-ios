@@ -95,9 +95,21 @@ def main():
     sets = {s['attributes']['screenshotDisplayType']: s
             for s in asc.get(f"/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets",
                              include='appScreenshots', limit=50)['data']}
+    existing = {t: asc.get(f"/appScreenshotSets/{s['id']}/appScreenshots", limit=50)['data']
+                for t, s in sets.items() if t in plan}
+    matching = set()
 
     print(f"Version {version['attributes']['versionString']} ({state}), en-US")
     for display_type, files in plan.items():
+        current = [asset['attributes'] for asset in existing.get(display_type, [])]
+        checksums = [hashlib.md5(file.read_bytes()).hexdigest() for file in files]
+        if (len(current) == len(files)
+                and all(asset['assetDeliveryState']['state'] == 'COMPLETE'
+                        and asset.get('sourceFileChecksum') == checksum
+                        for asset, checksum in zip(current, checksums))):
+            matching.add(display_type)
+            print(f'  {display_type}: {len(files)} screenshots already match')
+            continue
         old = [s['id'] for s in sets[display_type]['relationships']['appScreenshots']['data']] \
             if display_type in sets else []
         print(f'  {display_type}: replace {len(old)} with {len(files)} — '
@@ -107,6 +119,8 @@ def main():
         return
 
     for display_type, files in plan.items():
+        if display_type in matching:
+            continue
         if display_type in sets:
             set_id = sets[display_type]['id']
             old = [s['id'] for s in sets[display_type]['relationships']['appScreenshots']['data']]
@@ -126,6 +140,8 @@ def main():
             if all(s == 'COMPLETE' for s in states):
                 break
             time.sleep(5)
+        else:
+            sys.exit(f'{display_type}: image processing timed out; the existing screenshots are still in place.')
         for i in old:
             asc.request('DELETE', f'/appScreenshots/{i}')
         asc.request('PATCH', f'/appScreenshotSets/{set_id}/relationships/appScreenshots',
