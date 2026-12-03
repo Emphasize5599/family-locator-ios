@@ -9,6 +9,7 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @State private var notificationStatus = UNAuthorizationStatus.notDetermined
+    @State private var showingPermissions = false
     @AppStorage("amidstAppearance") private var appearance: AmidstAppearance = .system
     private var folderColumns: Int { model.accountPreferences.folderColumns ?? FolderGrid.defaultColumns }
     private var folderRows: Int { model.accountPreferences.folderRows ?? FolderGrid.defaultRows }
@@ -90,6 +91,11 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Button {
+                        showingPermissions = true
+                    } label: {
+                        Label("Permissions", systemImage: "checkmark.shield")
+                    }
                     HStack {
                         Text("Permission")
                         Spacer()
@@ -173,6 +179,10 @@ struct SettingsView: View {
         // A sheet resolves its own color-scheme preference independently of the presenting map.
         .preferredColorScheme(appearance.colorScheme)
         .compatFullHeightSheet()
+        .sheet(isPresented: $showingPermissions) {
+            PermissionSetupView(onBack: { showingPermissions = false },
+                                onContinue: { showingPermissions = false }, buttonTitle: "Done")
+        }
         .task(id: scenePhase) { await updateNotificationStatus() }
     }
 

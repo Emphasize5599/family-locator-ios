@@ -104,7 +104,7 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     func startBaseline() {
         isEnabled = true
         guard hasAnyPermission else { return }
-        // Once location sharing runs, follow activity too (asks for Motion & Fitness the first time).
+        // Follow activity if the user enabled Motion & Fitness.
         MotionActivity.shared.start()
         if CLLocationManager.significantLocationChangeMonitoringAvailable() {
             manager.startMonitoringSignificantLocationChanges()
@@ -287,9 +287,6 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         authorization = manager.authorizationStatus
         accuracyAuthorization = manager.accuracyAuthorization
         guard isEnabled else { return }
-        if authorization == .authorizedWhenInUse {
-            manager.requestAlwaysAuthorization()
-        }
         if hasAnyPermission {
             startBaseline()
         }

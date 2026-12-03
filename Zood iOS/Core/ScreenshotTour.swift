@@ -189,6 +189,7 @@ private struct ScreenshotTourSceneView: View {
     var body: some View {
         ZStack {
             if scene == "onboarding" { WelcomeTourView() }
+            else if scene == "permissions" { PermissionSetupView(onBack: {}, onContinue: {}) }
             else if scene == "sharing-overview" { CompatNavigationStack { SharingOverview() } }
             else if scene == StoreSearchArtwork.scene { StoreSearchArtwork().id(request.token) }
             else if let gallery = StoreGalleryView(scene: scene) { gallery.id(request.token) }
@@ -205,7 +206,7 @@ private struct ScreenshotTourSceneView: View {
             sheetAppeared = false
             do { try await Task.sleep(nanoseconds: 450_000_000) } catch { return }
             let needsSheet = StoreTourScene(scene: scene).map { $0 == .requests || ["requests", "invite", "timed", "wheel", "duration"].contains(showcaseStep) } ??
-                !["map", "map-many-friends", "map-folders", "map-folders-open", "map-folders-open-long", "map-folders-open-medium", "map-folders-open-rename", "friend-overlap", "friend", "friend-status", "sharing-overview", "friend-short-name", "friend-two-line-name", "friend-long-name", "friend-updated", "friend-unsupported", "friend-contact-photo", "friend-nickname", "friend-nickname-scroll", "onboarding"].contains(scene)
+                !["map", "map-many-friends", "map-folders", "map-folders-open", "map-folders-open-long", "map-folders-open-medium", "map-folders-open-rename", "friend-overlap", "friend", "friend-status", "sharing-overview", "friend-short-name", "friend-two-line-name", "friend-long-name", "friend-updated", "friend-unsupported", "friend-contact-photo", "friend-nickname", "friend-nickname-scroll", "onboarding", "permissions"].contains(scene)
             showingSheet = needsSheet
             if needsSheet {
                 for _ in 0..<50 {

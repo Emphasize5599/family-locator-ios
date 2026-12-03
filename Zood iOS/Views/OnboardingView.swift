@@ -1,5 +1,8 @@
 import SwiftUI
 import MapKit
+import Contacts
+import CoreMotion
+import UserNotifications
 
 /// Sign in to an existing Zood account (shared with Android) or create a new one.
 struct OnboardingView: View {
@@ -196,6 +199,13 @@ struct WelcomeTourView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selection = 0
     @State private var authMode: OnboardingView.Mode?
+    @State private var pendingAuthMode: OnboardingView.Mode?
+    @AppStorage("permissionSetupReviewed") private var reviewedPermissions = false
+
+    private func enter(_ mode: OnboardingView.Mode) {
+        if reviewedPermissions { authMode = mode }
+        else { pendingAuthMode = mode }
+    }
 
     var body: some View {
         content
@@ -207,7 +217,13 @@ struct WelcomeTourView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let authMode {
+        if let pendingAuthMode {
+            PermissionSetupView(onBack: { self.pendingAuthMode = nil }) {
+                reviewedPermissions = true
+                self.pendingAuthMode = nil
+                authMode = pendingAuthMode
+            }
+        } else if let authMode {
             OnboardingView(mode: authMode) { self.authMode = nil }
         } else {
             CompatNavigationStack {
@@ -269,11 +285,11 @@ struct WelcomeTourView: View {
                             }
                             .buttonStyle(.borderedProminent)
                         } else {
-                            Button("Create Account") { authMode = .signUp }
+                            Button("Create Account") { enter(.signUp) }
                                 .buttonStyle(.borderedProminent)
                         }
 
-                        Button("I Already Have an Account") { authMode = .signIn }
+                        Button("I Already Have an Account") { enter(.signIn) }
                     }
                     .tint(.zoodBlue)
                     .padding(.bottom, Spacing.large)
@@ -282,6 +298,113 @@ struct WelcomeTourView: View {
                 .navigationBarTitleDisplayMode(.inline)
             }
         }
+    }
+}
+
+struct PermissionSetupView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var phase
+    @State private var notifications = false
+    @State private var contacts = false
+    @State private var motion = false
+    let onBack: () -> Void
+    let onContinue: () -> Void
+    var buttonTitle: LocalizedStringKey = "Continue"
+
+    var body: some View {
+        CompatNavigationStack {
+            Form {
+                Section {
+                    Toggle(isOn: permission(model.location.hasAnyPermission) {
+                        if model.location.authorization == .notDetermined { model.location.requestPermission() }
+                        else { settings() }
+                    }) {
+                        row("Location", "Shows your position and lets you share it with people you choose.", "location")
+                    }
+                    Toggle(isOn: permission(model.location.hasAlwaysPermission) {
+                        model.location.hasAnyPermission ? model.location.requestPermission() : settings()
+                    }) {
+                        row("Background Location", "Keeps sharing updated when the app is closed.", "location.circle")
+                    }
+                    .disabled(!model.location.hasAnyPermission)
+                    Toggle(isOn: permission(notifications) { Task { await requestNotifications() } }) {
+                        row("Notifications", "Alerts you to friend requests and other updates you enable.", "bell")
+                    }
+                    Toggle(isOn: permission(contacts) { Task { await requestContacts() } }) {
+                        row("Contacts", "Lets you link a friend's name and photo from your contacts.", "person.crop.circle")
+                    }
+                    if MotionActivity.isAvailable {
+                        Toggle(isOn: permission(motion) { Task { await requestMotion() } }) {
+                            row("Motion & Fitness", "Shows your friends whether you’re walking, running, or driving while you share.", "figure.walk")
+                        }
+                    }
+                } header: {
+                    Text("Choose what to allow")
+                } footer: {
+                    Text("Every permission is optional. You can change these choices later in Settings.")
+                }
+                Button(action: onContinue) {
+                    Text(buttonTitle).frame(maxWidth: .infinity, minHeight: 32)
+                }
+                .prominentActionStyle(tint: .zoodBlue)
+                .listRowBackground(Color.clear)
+            }
+            .tint(.zoodBlue)
+            .navigationTitle("Permissions")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) { Button("Back", action: onBack) }
+            }
+        }
+        .task(id: phase) { await refresh() }
+    }
+
+    private func row(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, _ icon: String) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.body.weight(.medium))
+                Text(detail).font(.footnote).foregroundStyle(.secondary)
+            }
+        } icon: { Image(systemName: icon).foregroundStyle(Color.zoodBlue) }
+    }
+
+    private func permission(_ granted: Bool, request: @escaping () -> Void) -> Binding<Bool> {
+        Binding(get: { granted }, set: { enabled in enabled ? request() : settings() })
+    }
+
+    private func settings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+    }
+
+    private func refresh() async {
+        let state = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        notifications = [.authorized, .provisional, .ephemeral].contains(state)
+        let contactStatus = CNContactStore.authorizationStatus(for: .contacts)
+        contacts = contactStatus == .authorized
+        if #available(iOS 18, *), contactStatus == .limited { contacts = true }
+        motion = CMMotionActivityManager.authorizationStatus() == .authorized
+    }
+
+    private func requestNotifications() async {
+        let center = UNUserNotificationCenter.current()
+        if await center.notificationSettings().authorizationStatus == .notDetermined {
+            _ = try? await center.requestAuthorization(options: [.alert, .badge, .sound])
+            await refresh()
+        } else { settings() }
+    }
+
+    private func requestContacts() async {
+        if CNContactStore.authorizationStatus(for: .contacts) == .notDetermined {
+            _ = try? await CNContactStore().requestAccess(for: .contacts)
+            await refresh()
+        } else { settings() }
+    }
+
+    private func requestMotion() async {
+        if CMMotionActivityManager.authorizationStatus() == .notDetermined {
+            await MotionActivity.shared.requestPermission()
+            await refresh()
+        } else { settings() }
     }
 }
 
@@ -311,9 +434,6 @@ struct LocationSetupView: View {
 
                 Section {
                     Button {
-                        if model.location.authorization == .notDetermined {
-                            model.location.requestPermission()
-                        }
                         onFinish()
                     } label: {
                         Text("Continue").frame(maxWidth: .infinity, minHeight: 32)

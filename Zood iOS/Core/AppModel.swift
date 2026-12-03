@@ -1965,21 +1965,16 @@ final class AppModel: ObservableObject {
         if changed, !ScreenshotTour.isEnabled { ContactLinkStore.save(links, for: account) }
     }
 
-    /// Ask only when a linked card needs its local thumbnail, after the location permission flow.
+    /// Restores linked thumbnails when contact access is already available.
     func restoreLinkedContactPhotos() async {
         guard !ScreenshotTour.isEnabled, !restoringContactPhotos, let account = credentials?.userID,
-              UIApplication.shared.applicationState == .active,
-              location.authorization != .notDetermined else { return }
+              UIApplication.shared.applicationState == .active, Self.canReadContacts else { return }
         let missing = friends.filter {
             $0.linkedContact?.photo == nil && $0.linkedContact?.identifier.isEmpty == false
         }.map(\.id)
         guard !missing.isEmpty else { return }
         restoringContactPhotos = true
         defer { restoringContactPhotos = false }
-        if CNContactStore.authorizationStatus(for: .contacts) == .notDetermined {
-            _ = try? await CNContactStore().requestAccess(for: .contacts)
-        }
-        guard Self.canReadContacts else { return }
         for id in missing {
             guard credentials?.userID == account else { break }
             _ = await restoreContactPhoto(for: id, requestPermission: false)

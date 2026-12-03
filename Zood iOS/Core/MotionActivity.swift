@@ -3,8 +3,7 @@ import Foundation
 
 /// How you're moving (driving, cycling, running, walking or still), from Apple's Motion & Fitness activity,
 /// sent with each location so friends see the same activity icon Android shows. Uses the shared protocol's
-/// `movement` values. Asks for Motion & Fitness permission the first time it starts; if that's declined (or the
-/// phone has no motion coprocessor) locations simply go without it.
+/// `movement` values. If the user declines Motion & Fitness or the device lacks motion data, locations omit it.
 @MainActor
 final class MotionActivity {
     static let shared = MotionActivity()
@@ -17,12 +16,21 @@ final class MotionActivity {
 
     private var isAuthorized: Bool {
         switch CMMotionActivityManager.authorizationStatus() {
-        case .authorized, .notDetermined: return true
+        case .authorized: return true
         default: return false
         }
     }
 
-    /// Starts following activity (the first call shows the permission prompt).
+    func requestPermission() async {
+        guard Self.isAvailable else { return }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            manager.queryActivityStarting(from: Date().addingTimeInterval(-60), to: Date(), to: .main) { _, _ in
+                continuation.resume()
+            }
+        }
+    }
+
+    /// Starts following activity after permission is granted.
     func start() {
         guard !started, Self.isAvailable, isAuthorized else { return }
         started = true

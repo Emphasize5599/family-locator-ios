@@ -16,7 +16,7 @@ SCENES = ['onboarding', 'map', 'map-many-friends', 'map-folders', 'map-folders-o
           'safety-number', 'timed-share', 'friend-nickname', 'friend-nickname-scroll', 'account', 'settings', 'settings-support', 'settings-nickname', 'notices', 'avatar-crop',
           'blocked-users', 'blocked-empty', 'delete-account', 'store-bridge-south', 'store-bridge-midspan',
           'store-bridge-north', 'store-central-park', 'store-westminster', 'store-griffith-park', 'store-requests']
-SCENES += ['friend-temporary-share-selected']
+SCENES += ['friend-temporary-share-selected', 'permissions']
 SHOWCASE_STEPS = ['map', 'friend', 'folder', 'requests', 'invite', 'timed', 'wheel', 'duration', 'android']
 SCENES += [f'{location}-{step}' for location in ['store-central-park', 'store-highway'] for step in SHOWCASE_STEPS]
 # App Store gallery panels, rendered in the app (Views/StoreGallery.swift).
