@@ -449,18 +449,7 @@ struct FriendPanel: View {
             temporaryStatus(incoming, outgoing: false)
         }
         if let outgoing = friend.outgoingTemporaryShare, outgoing.canShow() {
-            VStack(alignment: .leading, spacing: Spacing.tight) {
-                temporaryStatus(outgoing, outgoing: true)
-                Button {
-                    endingLiveShare = outgoing.isLive()
-                    temporaryShareToStop = outgoing
-                } label: {
-                    Label(outgoing.isLive() ? "End Temporary Share" : "Hide Last Location", systemImage: "location.slash")
-                }
-                .prominentActionStyle(tint: .red)
-                .padding(.top, Spacing.tight)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            }
+            temporaryStatus(outgoing, outgoing: true)
         } else if !friend.weShare, !ScreenshotTour.isStoreScene {
             Button {
                 showingTemporaryShare = true
@@ -476,9 +465,10 @@ struct FriendPanel: View {
     private func temporaryStatus(_ share: TemporaryFriendShare, outgoing: Bool) -> some View {
         let end = share.endsAt.formatted(Date.FormatStyle.amidstDateTime)
         let visible = share.visibleUntil.formatted(Date.FormatStyle.amidstDateTime)
-        return VStack(alignment: .leading, spacing: Spacing.tight) {
+        return VStack(alignment: .leading, spacing: Spacing.hairline) {
             Text(outgoing ? "Your location" : "Their location")
                 .fontWeight(.semibold)
+                .underline()
             if share.isLive() {
                 Text("Sharing temporarily until \(end)")
             }
@@ -493,17 +483,29 @@ struct FriendPanel: View {
 
     private func actions(_ friend: Friend) -> some View {
         HStack(spacing: Spacing.medium) {
-            refreshColumn(friend)
-            Spacer(minLength: Spacing.small)
-            Toggle(isOn: sharingBinding(friend)) {
-                Text("Share my location")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.cardSecondary)
-                    .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+            if friend.theyShare || friend.outgoingTemporaryShare?.canShow() != true {
+                refreshColumn(friend)
             }
-            .tint(.zoodGreen)
-            .disabled(friend.outgoingTemporaryShare?.canShow() == true)
+            Spacer(minLength: Spacing.small)
+            if let outgoing = friend.outgoingTemporaryShare, outgoing.canShow() {
+                Button {
+                    endingLiveShare = outgoing.isLive()
+                    temporaryShareToStop = outgoing
+                } label: {
+                    Label(outgoing.isLive() ? "End Temporary Share" : "Hide Last Location",
+                          systemImage: "location.slash")
+                }
+                .prominentActionStyle(tint: .red)
+            } else {
+                Toggle(isOn: sharingBinding(friend)) {
+                    Text("Share my location")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.cardSecondary)
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .tint(.zoodGreen)
+            }
         }
     }
 
@@ -522,7 +524,7 @@ struct FriendPanel: View {
                 .font(.title2.weight(.semibold))
                 .frame(width: 52, height: 52)
                 .background(Color.zoodBlueFill, in: Circle())
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.zoodBlueButtonForeground)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Refresh location")

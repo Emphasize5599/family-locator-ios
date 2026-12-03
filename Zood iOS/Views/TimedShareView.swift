@@ -58,8 +58,7 @@ struct TimedShareView: View {
                                 Label(copied ? "Copied" : "Copy Link", systemImage: copied ? "checkmark" : "doc.on.doc")
                                     .frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.bordered)
-                            .tint(.zoodBlueDark)
+                            .prominentActionStyle(tint: .blue)
 
                             Button {
                                 showingShareSheet = true
@@ -337,7 +336,8 @@ struct TemporaryFriendShareEditor: View {
                 }
                 .multilineTextAlignment(.trailing)
             }
-            .buttonStyle(.bordered)
+            .prominentActionStyle(tint: .blue)
+            .controlSize(.small)
             .accessibilityLabel(Text(title))
         }
     }

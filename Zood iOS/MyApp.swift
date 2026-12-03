@@ -12,7 +12,7 @@ let maxTextSize = DynamicTypeSize.accessibility1
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RequiredUpdateView { ContentView() }
                 .environmentObject(delegate.model)
                 .tint(.zoodBlue)
                 .preferredColorScheme(appearance.colorScheme)

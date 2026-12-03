@@ -255,7 +255,7 @@ enum FilledActionTint {
         }
     }
 
-    var foreground: Color { .white }
+    var foreground: Color { self == .blue ? .zoodBlueButtonForeground : .white }
 }
 
 private struct FilledActionButtonStyle: ButtonStyle {

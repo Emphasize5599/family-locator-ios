@@ -486,12 +486,12 @@ struct MainView: View {
                 // A red dot on the bell (like Android's) says a request is waiting; the label stays short.
                 Group {
                     if model.safety.visibleRequests.isEmpty {
-                        Image(systemName: "bell").foregroundStyle(.white)
+                        Image(systemName: "bell").foregroundStyle(Color.zoodBlueButtonForeground)
                     } else {
                         // The badge layer comes first, followed by the bell.
                         Image(systemName: "bell.badge.fill")
                             .symbolRenderingMode(.palette)
-                            .foregroundStyle(Color.zoodRed, Color.white)
+                            .foregroundStyle(Color.zoodRed, Color.zoodBlueButtonForeground)
                     }
                 }
                 .font(.title2.weight(.semibold))
@@ -513,7 +513,7 @@ struct MainView: View {
                     .font(.title2.weight(.semibold))
                     .frame(width: 52, height: 52)
                     .background(Color.zoodBlueFill, in: Circle())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.zoodBlueButtonForeground)
                 Text("Add").font(.caption)
             }
         }
