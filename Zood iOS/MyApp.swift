@@ -36,6 +36,8 @@ final class RefreshDelegate: NSObject, UIApplicationDelegate, UNUserNotification
             return true
         }
         #endif
+        // Native alerts keep their platform layout and destructive roles, with Amidst's accent for other actions.
+        UIView.appearance(whenContainedInInstancesOf: [UIAlertController.self]).tintColor = UIColor(Color.zoodBlue)
         if !ScreenshotTour.isEnabled {
             UNUserNotificationCenter.current().delegate = self
             BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.identifier, using: .main) { [weak self] task in

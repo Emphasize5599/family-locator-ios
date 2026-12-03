@@ -427,8 +427,7 @@ struct ShareEndPicker: View {
                     Text("Cancel")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
-                .tint(.zoodBlueDark)
+                .prominentActionStyle(tint: .zoodYellow)
 
                 Button {
                     onSave(mode == .endTime ? end : (startsAt ?? .now).addingTimeInterval(duration), mode == .duration ? duration : nil)

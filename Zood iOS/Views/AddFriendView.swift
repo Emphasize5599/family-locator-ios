@@ -88,14 +88,14 @@ struct AddFriendView: View {
                 } label: {
                     choiceLabel("Share My Location")
                 }
-                .tint(Color.zoodGreen)
+                .prominentActionStyle(tint: .zoodGreen)
                 Button {
                     send(to: user, sharing: false)
                 } label: {
                     choiceLabel("Not Now")
                 }
+                .prominentActionStyle(tint: .zoodBlue)
             }
-            .buttonStyle(.bordered)
             .onPreferenceChange(ChoiceLabelHeightKey.self) { choiceLabelHeight = $0 }
         }
     }
@@ -140,15 +140,13 @@ struct AddFriendView: View {
             Text(pending == nil ? "Continue" : "Approve Request")
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .buttonStyle(.bordered)
-        .tint(pending == nil ? Color.zoodBlue : Color.zoodGreen)
+        .prominentActionStyle(tint: pending == nil ? .zoodBlue : .zoodGreen)
         .disabled(!canContinue)
         Button { choosingInvite = true } label: {
             Label("Invite Someone", systemImage: "square.and.arrow.up")
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(.zoodBlue)
+        .prominentActionStyle(tint: .zoodBlue)
     }
 
     private var canContinue: Bool {

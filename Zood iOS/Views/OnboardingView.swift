@@ -125,8 +125,7 @@ struct OnboardingView: View {
                             Spacer()
                         }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(mode == .signUp ? .zoodGreen : .zoodBlue)
+                    .prominentActionStyle(tint: mode == .signUp ? .zoodGreen : .zoodBlue)
                     .listRowBackground(Color.clear)
                     .disabled(!canSubmit)
                 }
@@ -283,10 +282,10 @@ struct WelcomeTourView: View {
                             Button("Continue") {
                                 withAnimation(reduceMotion ? nil : .easeInOut) { selection += 1 }
                             }
-                            .buttonStyle(.borderedProminent)
+                            .prominentActionStyle(tint: .zoodBlue)
                         } else {
                             Button("Create Account") { enter(.signUp) }
-                                .buttonStyle(.borderedProminent)
+                                .prominentActionStyle(tint: .zoodGreen)
                         }
 
                         Button("I Already Have an Account") { enter(.signIn) }
@@ -437,8 +436,7 @@ struct LocationSetupView: View {
                     } label: {
                         Text("Continue").frame(maxWidth: .infinity, minHeight: 32)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.zoodBlue)
+                    .prominentActionStyle(tint: .zoodBlue)
                     .listRowBackground(Color.clear)
                 }
             }

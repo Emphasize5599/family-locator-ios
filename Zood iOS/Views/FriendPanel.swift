@@ -131,15 +131,18 @@ struct FriendPanel: View {
             .sheet(isPresented: $showingTemporaryShare) {
                 TemporaryFriendShareEditor(friend: friend)
             }
-            .confirmationDialog("Change temporary sharing?",
+            .alert(endingLiveShare ? "End temporary sharing?" : "Hide the last location?",
                 isPresented: Binding(get: { temporaryShareToStop != nil },
                                      set: { if !$0 { temporaryShareToStop = nil } }),
                 presenting: temporaryShareToStop
             ) { share in
+                Button("Cancel", role: .cancel) {}
                 Button(endingLiveShare ? "End Temporary Share" : "Hide Last Location", role: .destructive) {
                     let live = endingLiveShare
                     Task { await model.stopTemporaryShare(with: friend, matching: share, live: live) }
                 }
+            } message: { _ in
+                Text("\(friend.displayName) will stop seeing your temporary location.")
             }
             .compatOnChange(of: friend.outgoingTemporaryShare?.isLive()) { _ in temporaryShareToStop = nil }
             .compatOnChange(of: friend.outgoingTemporaryShare?.canShow()) { _ in temporaryShareToStop = nil }
@@ -463,8 +466,7 @@ struct FriendPanel: View {
             } label: {
                 Label("Share Temporarily", systemImage: "clock")
             }
-            .buttonStyle(.bordered)
-            .tint(.zoodBlueDark)
+            .prominentActionStyle(tint: .zoodBlue)
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
@@ -518,7 +520,7 @@ struct FriendPanel: View {
                 .font(.title2.weight(.semibold))
                 .frame(width: 52, height: 52)
                 .background(Color.zoodBlue, in: Circle())
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.zoodActionForeground)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Refresh location")

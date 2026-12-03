@@ -157,12 +157,24 @@ struct InlineNameActions: View {
     var body: some View {
         HStack(spacing: Spacing.tight) {
             Spacer(minLength: 0)
-            PanelIconButton(systemName: "checkmark.circle.fill", tint: UIColor(Color.zoodGreen),
-                            accessibilityLabel: String(localized: "Save"), accessibilityIdentifier: Self.saveID, action: onSave)
-                .frame(width: 44, height: 44)
-            PanelIconButton(systemName: "xmark.circle", tint: UIColor(Color.zoodYellow),
-                            accessibilityLabel: String(localized: "Cancel"), accessibilityIdentifier: Self.discardID, action: onCancel)
-                .frame(width: 44, height: 44)
+            actionButton("checkmark", label: "Save", tint: .zoodGreen, id: Self.saveID, action: onSave)
+            actionButton("xmark", label: "Cancel", tint: .zoodYellow, id: Self.discardID, action: onCancel)
         }
+    }
+
+    private func actionButton(_ symbol: String, label: LocalizedStringKey, tint: Color,
+                              id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .frame(width: 30, height: 30)
+                .foregroundStyle(Color.zoodActionForeground)
+                .background(tint, in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(label))
+        .accessibilityIdentifier(id)
     }
 }

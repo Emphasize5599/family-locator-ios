@@ -315,8 +315,7 @@ struct AccountView: View {
                     Text("Log Out")
                         .frame(maxWidth: .infinity, minHeight: 32)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.zoodBlue)
+                .prominentActionStyle(tint: .zoodBlue)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
 
@@ -324,8 +323,7 @@ struct AccountView: View {
                     Text("Delete Account")
                         .frame(maxWidth: .infinity, minHeight: 32)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.zoodRed)
+                .prominentActionStyle(tint: .zoodRed)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .background(
@@ -470,26 +468,31 @@ struct SharingOverview: View {
             }
         }
         .navigationTitle("Who Can See Me")
-        .confirmationDialog("Stop sharing with this friend?",
+        .alert("Stop sharing with this friend?",
                             isPresented: Binding(get: { selectedFriend != nil }, set: { if !$0 { selectedFriend = nil } }),
                             presenting: selectedFriend) { friend in
+            Button("Cancel", role: .cancel) {}
             Button("Stop Sharing", role: .destructive) { Task { await model.stopSharing(with: friend) } }
         } message: { friend in
             Text("\(friend.displayName) will stop receiving your location.")
         }
-        .confirmationDialog("Change temporary sharing?",
+        .alert(selectedTemporaryLive ? "End temporary sharing?" : "Hide the last location?",
                             isPresented: Binding(get: { selectedTemporaryFriend != nil }, set: { if !$0 { selectedTemporaryFriend = nil } }),
                             presenting: selectedTemporaryFriend) { friend in
+            Button("Cancel", role: .cancel) {}
             if let share = friend.outgoingTemporaryShare {
                 Button(selectedTemporaryLive ? "End Temporary Share" : "Hide Last Location", role: .destructive) {
                     Task { await model.stopTemporaryShare(with: friend, matching: share, live: selectedTemporaryLive) }
                 }
             }
+        } message: { friend in
+            Text("\(friend.displayName) will stop seeing your temporary location.")
         }
         .compatOnChange(of: selectedTemporaryFriend.flatMap { model.local.friends[$0.id]?.outgoingTemporaryShare?.isLive() }) { live in
             if live != selectedTemporaryLive { selectedTemporaryFriend = nil }
         }
-        .confirmationDialog("Stop sharing this link?", isPresented: $confirmsStopLink) {
+        .alert("Stop sharing this link?", isPresented: $confirmsStopLink) {
+            Button("Cancel", role: .cancel) {}
             Button("Stop Sharing", role: .destructive) { model.stopTimedShare() }
         }
     }
