@@ -109,22 +109,15 @@ struct TimedShareView: View {
                         .stroke(Color.zoodBlue, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .animation(.linear(duration: 1), value: fraction)
-                    VStack(spacing: 0) {
-                        HStack(spacing: 2) {
-                            Text(TimedShare.shortLabel(remaining))
-                                .font(.system(.largeTitle, design: .rounded).weight(.semibold))
-                                .monospacedDigit()
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.65)
-                                .accessibilityLabel(share == nil ? Text("Timed sharing is off")
-                                                               : Text("\(TimedShare.shortLabel(remaining)) left"))
-                            if share != nil { endTimeButton }
-                        }
-                        if let share {
-                            Text("Ends \(share.expiresAt.formatted(Date.FormatStyle.amidstDateTime))")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                    HStack(spacing: 2) {
+                        Text(TimedShare.shortLabel(remaining))
+                            .font(.system(.largeTitle, design: .rounded).weight(.semibold))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                            .accessibilityLabel(share == nil ? Text("Timed sharing is off")
+                                                           : Text("\(TimedShare.shortLabel(remaining)) left"))
+                        if share != nil { endTimeButton }
                     }
                 }
                 .frame(width: 150, height: 150)

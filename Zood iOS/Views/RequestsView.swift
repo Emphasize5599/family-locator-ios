@@ -22,7 +22,7 @@ struct RequestsView: View {
     var body: some View {
         ContentFittedSheet(title: "Pending Requests") {
             VStack(alignment: .leading, spacing: Spacing.large) {
-                Text(model.sharesWithNewFriends ? "Approve & Share connects you and shares your location. People aren’t notified if you deny their request or block them." : "After approving, you can choose whether to share your location back. People aren’t notified if you deny their request or block them.")
+                Text(model.sharesWithNewFriends ? "Accept & Share connects you and shares your location. Choose Accept Only from its menu to connect without sharing yours. People aren’t notified if you deny their request or block them." : "After approving, you can choose whether to share your location back. People aren’t notified if you deny their request or block them.")
                     .font(.subheadline).foregroundStyle(.secondary)
                 if requests.isEmpty {
                     Label("No pending requests", systemImage: "bell")
@@ -47,18 +47,12 @@ struct RequestsView: View {
                         }
                         HStack(spacing: Spacing.tight) {
                             let shareOnApproval = model.sharesWithNewFriends && request.requiresFreshOffer != true
-                            Button { perform { try await model.approveRequest(request, shareBack: shareOnApproval) } } label: {
-                                // The main choice keeps its full label ("Approve & Share" was cut off on smaller
-                                // iPhones when all three buttons were forced to the same width); Deny and Block share
-                                // what's left.
-                                Text(shareOnApproval ? "Approve & Share" : "Approve")
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.85)
-                                    .fixedSize(horizontal: true, vertical: false)
-                                    .frame(minHeight: 36)
-                                    .padding(.horizontal, Spacing.tight)
+                            if shareOnApproval {
+                                acceptAndShare(request)
+                            } else {
+                                Button("Accept") { accept(request, shareBack: false) }
+                                    .prominentActionStyle(tint: .green)
                             }
-                            .prominentActionStyle(tint: .green)
                             Button(role: .destructive) { decision = RequestDecision(request: request, block: false) } label: {
                                 Text("Deny")
                                     .lineLimit(1)
@@ -99,6 +93,43 @@ struct RequestsView: View {
                  ? "\(decision.request.displayName) will be blocked in Amidst. Your encrypted backup saves the block. You can unblock them in Settings › Account › Blocked Users."
                  : "This dismisses \(decision.request.displayName)'s request. They can send another one later.")
         }
+    }
+
+    private func acceptAndShare(_ request: PendingRequest) -> some View {
+        HStack(spacing: 0) {
+            Button {
+                accept(request, shareBack: true)
+            } label: {
+                Text("Accept & Share")
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Spacing.small)
+                    .padding(.vertical, Spacing.tight)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            Rectangle()
+                .fill(FilledActionTint.green.foreground.opacity(0.3))
+                .frame(width: 1, height: 26)
+                .accessibilityHidden(true)
+            Menu {
+                Button("Accept Only") { accept(request, shareBack: false) }
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+                    .accessibilityLabel("More acceptance options")
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .buttonStyle(.plain)
+        .foregroundStyle(FilledActionTint.green.foreground)
+        .background(FilledActionTint.green.fill, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func accept(_ request: PendingRequest, shareBack: Bool) {
+        perform { try await model.approveRequest(request, shareBack: shareBack) }
     }
 
     private func perform(_ action: @escaping () async throws -> Void) {
