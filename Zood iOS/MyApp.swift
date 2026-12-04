@@ -31,6 +31,7 @@ final class RefreshDelegate: NSObject, UIApplicationDelegate, UNUserNotification
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         #if DEBUG
+        if NotificationSelfTest.isRequested { NotificationSelfTest.run() }
         if StorageSelfTest.isRequested {
             StorageSelfTest.run()
             return true

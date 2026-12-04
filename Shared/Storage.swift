@@ -33,7 +33,7 @@ nonisolated enum SharedContainer {
     }
 
     private static let blockedKey = "blockedUserIDs"
-    private static let announcedKey = "announcedRequestSenders"
+    private static let announcedKey = "announcedRequestMessages"
 
     /// Who this account has blocked, copied from SafetyStore (which only the app can read) so the notification
     /// extension never names a blocked person.
@@ -42,17 +42,17 @@ nonisolated enum SharedContainer {
         set { UserDefaults(suiteName: appGroup)?.set(Array(newValue), forKey: blockedKey) }
     }
 
-    /// Request senders a notification already named (by the extension or the app), with when, so a request isn't
+    /// Request messages a notification already named (by the extension or the app), with when, so a request isn't
     /// announced twice when the app catches up later. Entries older than a week are dropped.
-    static func wasAnnounced(_ sender: Data) -> Bool {
+    static func wasAnnounced(_ nonce: Data) -> Bool {
         let all = UserDefaults(suiteName: appGroup)?.dictionary(forKey: announcedKey) as? [String: Date] ?? [:]
-        return all[sender.base64EncodedString()].map { $0.timeIntervalSinceNow > -7 * 86400 } ?? false
+        return all[nonce.base64EncodedString()].map { $0.timeIntervalSinceNow > -7 * 86400 } ?? false
     }
 
-    static func recordAnnounced(_ senders: [Data]) {
+    static func recordAnnounced(_ nonces: [Data]) {
         guard let defaults = UserDefaults(suiteName: appGroup) else { return }
         var all = (defaults.dictionary(forKey: announcedKey) as? [String: Date] ?? [:]).filter { $0.value.timeIntervalSinceNow > -7 * 86400 }
-        for sender in senders { all[sender.base64EncodedString()] = Date() }
+        for nonce in nonces { all[nonce.base64EncodedString()] = Date() }
         defaults.set(all, forKey: announcedKey)
     }
 
@@ -320,6 +320,7 @@ nonisolated struct PendingRequest: Codable, Identifiable, Sendable {
     var avatar: Data?
     var requiresFreshOffer: Bool?
     var freshOfferAfter: Int64?
+    var notificationNonce: Data?
     var approved: Bool?
     var id: Data { user.userID }
     var includesLocation: Bool { boxID.count == ZoodConstants.dropBoxIDLength && requiresFreshOffer != true }

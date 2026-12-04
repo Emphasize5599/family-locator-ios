@@ -18,16 +18,24 @@ import Foundation
     private(set) var locationToken: Data?
     private let locationManager = CLLocationManager()
     private var monitoringLocationPushes = false
+    private var locationMonitoringAttempt = UUID()
 
     /// Starts location pushes, so the Location Push extension can answer Live Requests while Amidst is closed.
     /// `onToken` runs when iOS hands over a new token. Needs the Location Push entitlement; without it (or on
     /// a simulator) iOS returns an error and Live Requests fall back to an ordinary background push.
     func startLocationPushes(onToken: @escaping () -> Void) {
-        guard !monitoringLocationPushes else { return }
+        guard !monitoringLocationPushes, locationManager.authorizationStatus == .authorizedAlways else { return }
         monitoringLocationPushes = true
+        let attempt = UUID()
+        locationMonitoringAttempt = attempt
         locationManager.startMonitoringLocationPushes { [weak self] token, _ in
             DispatchQueue.main.async {
-                guard let self, let token, token != self.locationToken else { return }
+                guard let self, self.locationMonitoringAttempt == attempt else { return }
+                guard let token else {
+                    self.monitoringLocationPushes = false
+                    return
+                }
+                guard token != self.locationToken else { return }
                 self.locationToken = token
                 onToken()
             }
@@ -35,7 +43,8 @@ import Foundation
     }
 
     func stopLocationPushes() {
-        guard monitoringLocationPushes else { return }
+        locationMonitoringAttempt = UUID()
+        guard monitoringLocationPushes || locationToken != nil else { return }
         monitoringLocationPushes = false
         locationManager.stopMonitoringLocationPushes()
         locationToken = nil

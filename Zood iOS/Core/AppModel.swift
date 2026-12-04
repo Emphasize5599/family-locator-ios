@@ -609,7 +609,7 @@ final class AppModel: ObservableObject {
         SharedContainer.liveRequestsEnabled = liveRequestsEnabled
         let relay = pushRelay
         UIApplication.shared.registerForRemoteNotifications()
-        if liveRequestsEnabled {
+        if liveRequestsEnabled && location.hasAlwaysPermission {
             relay.startLocationPushes { [weak self] in self?.pushTokenChanged(nil) }
         } else {
             relay.stopLocationPushes()
@@ -843,7 +843,7 @@ final class AppModel: ObservableObject {
               let comm = try? ZoodJSON.decoder.decode(UserComm.self, from: plain),
               comm.isValid else { return true }
         do {
-            try await handle(comm, from: sender)
+            try await handle(comm, from: sender, notificationNonce: message.nonce)
             if message.id > 0, self.credentials?.accessToken == token {
                 processedMessageIDs.insert(message.id)
             }
@@ -886,7 +886,7 @@ final class AppModel: ObservableObject {
 
     /// Applies one decrypted message from another user. Messages from blocked people are dropped (except a
     /// revocation, which may clear their pending request); every other type updates friends, requests or replies.
-    private func handle(_ comm: UserComm, from user: ZoodUser) async throws {
+    private func handle(_ comm: UserComm, from user: ZoodUser, notificationNonce: Data? = nil) async throws {
         if safety.blocked[user.userID] != nil {
             if comm.type == .locationSharingRevocation, let request = safety.pending[user.userID] {
                 try denyRequest(request)
@@ -981,7 +981,7 @@ final class AppModel: ObservableObject {
             if let existing = next.pending[user.userID], existing.includesLocation { return }
             next.pending[user.userID] = PendingRequest(user: user, boxID: Data(),
                                                        nickname: Nickname.normalized(comm.nickname),
-                                                       avatar: Self.requestAvatar(comm.avatar))
+                                                       avatar: Self.requestAvatar(comm.avatar), notificationNonce: notificationNonce)
             try saveSafety(next)
         case .locationSharingGrant:
             if comm.inviteToken != nil {
@@ -1001,7 +1001,8 @@ final class AppModel: ObservableObject {
             guard approved || established || existing?.theyShare == true || comm.repliesToSharingOffer(on: existing?.sendingBoxID) else {
                 var next = safety
                 next.pending[user.userID] = PendingRequest(user: user, boxID: box, nickname: Nickname.normalized(comm.nickname),
-                                                           avatar: Self.requestAvatar(comm.avatar) ?? pending?.avatar)
+                                                           avatar: Self.requestAvatar(comm.avatar) ?? pending?.avatar,
+                                                           notificationNonce: notificationNonce)
                 try saveSafety(next)
                 return
             }

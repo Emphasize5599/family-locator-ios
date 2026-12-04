@@ -7,9 +7,9 @@ import UserNotifications
     static let identifier = FriendNotificationText.Thread.requests.rawValue
 
     static func show(_ requests: [PendingRequest]) {
-        let fresh = requests.filter { !SharedContainer.wasAnnounced($0.id) }
+        let fresh = requests.filter { $0.notificationNonce.map { !SharedContainer.wasAnnounced($0) } ?? true }
         guard !fresh.isEmpty else { return }
-        SharedContainer.recordAnnounced(fresh.map(\.id))
+        SharedContainer.recordAnnounced(fresh.compactMap(\.notificationNonce))
         let text = FriendNotificationText.requests(from: fresh.map(\.displayName))
         let content = UNMutableNotificationContent()
         content.title = text.title

@@ -53,6 +53,7 @@ final class NotificationService: UNNotificationServiceExtension {
         guard let user else { return apply(.fallback(from: nil), to: content) }
 
         var comm: UserComm?
+        var messageNonce: Data?
         if let envelope = amidst["envelope"] as? [String: Any],
            let cipher = (envelope["cipherText"] as? String).flatMap({ Data(base64Encoded: $0) }),
            let nonce = (envelope["nonce"] as? String).flatMap({ Data(base64Encoded: $0) }),
@@ -60,6 +61,7 @@ final class NotificationService: UNNotificationServiceExtension {
                                            receiverSecretKey: credentials.keyPair.secretKey),
            let decoded = try? ZoodJSON.decoder.decode(UserComm.self, from: plain), decoded.isValid {
             comm = decoded
+            messageNonce = nonce
         }
         // Friends go by the name this phone shows; strangers by the nickname they sent, else @username.
         let name = friend?.displayName ?? Nickname.normalized(comm?.nickname) ?? "@\(user.username)"
@@ -67,7 +69,7 @@ final class NotificationService: UNNotificationServiceExtension {
         guard let text = FriendNotificationText.forMessage(comm, from: name, isFriend: friend != nil) else {
             return apply(.fallback(from: name), to: content)
         }
-        if text.thread == .requests { SharedContainer.recordAnnounced([sender]) }
+        if text.thread == .requests, let messageNonce { SharedContainer.recordAnnounced([messageNonce]) }
         apply(text, to: content)
     }
 
