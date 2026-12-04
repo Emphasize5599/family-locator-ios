@@ -84,12 +84,20 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     var hasAlwaysPermission: Bool { authorization == .authorizedAlways }
     var hasAnyPermission: Bool { authorization == .authorizedAlways || authorization == .authorizedWhenInUse }
 
+    private static let askedForAlwaysKey = "askedForAlwaysLocation"
+
+    /// iOS shows the When In Use → Always upgrade prompt once per install; after that only Settings can change it.
+    var canAskForAlways: Bool {
+        authorization == .authorizedWhenInUse && !UserDefaults.standard.bool(forKey: Self.askedForAlwaysKey)
+    }
+
     func requestPermission() {
         switch authorization {
         case .notDetermined:
             // iOS requires When In Use first; we escalate to Always once that's granted.
             manager.requestWhenInUseAuthorization()
         case .authorizedWhenInUse:
+            UserDefaults.standard.set(true, forKey: Self.askedForAlwaysKey)
             manager.requestAlwaysAuthorization()
         default:
             break

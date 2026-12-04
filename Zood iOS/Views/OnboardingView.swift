@@ -358,7 +358,8 @@ struct PermissionSetupView: View {
                         row("Location", "Shows your position and lets you share it with people you choose.", "location")
                     }
                     Toggle(isOn: permission(model.location.hasAlwaysPermission) {
-                        model.location.hasAnyPermission ? model.location.requestPermission() : settings()
+                        // iOS shows the Always upgrade prompt once; after that only Settings can change it.
+                        if model.location.canAskForAlways { model.location.requestPermission() } else { settings() }
                     }) {
                         row("Background Location", "Keeps sharing updated when the app is closed.", "location.circle")
                     }
