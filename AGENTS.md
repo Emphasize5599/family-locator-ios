@@ -14,9 +14,9 @@ Work autonomously. Don't stop to ask permission for routine next steps; do them 
 Publish a GitHub release whenever you push to `main`, so testers can install what's on GitHub.
 
 - Bump `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` when the last release already used them.
-- Build an arm64 Release with `CODE_SIGNING_ALLOWED=NO` and package two IPAs: `Amidst-<version>-unsigned.ipa` (AltStore/Sideloadly re-sign it) and `Amidst-<version>-fakesigned.ipa` (ad-hoc `codesign -s -` with the placeholder entitlements, for AppSync). Check the version, build, minimum iOS and privacy manifest, and that Debug tour fixtures are absent.
-- Tag `v<version>-review`, mark it a pre-release, target the pushed commit, and write notes covering what changed, what was verified and what wasn't. These are not TestFlight/App Store builds; real distribution signing is still required.
-- If the same push changed the Android app, also release it from the Android repo (`v<version>-family`, signed GitHub-flavor APK; confirm its certificate matches the previous release).
+- Release with `python3 Tools/release.py`, never step by step by hand. After the commit is on `origin/main` it builds and checks both IPAs (`Amidst-<version>-unsigned.ipa`, `Amidst-<version>-fakesigned.ipa`), creates the `v<version>-review` pre-release, uploads to TestFlight's Family group, and sets App Store What's New, App Review notes and TestFlight beta review notes. It needs `--notes-file` (GitHub notes: what changed, what was verified, what wasn't), `--testers`, `--whats-new` and `--review-notes-file` (`~/.config/amidst-stores/app-review-notes.txt`; update it first when the build changes what reviewers see) or `--keep-review-notes`.
+- Finish with `python3 Tools/release.py --check`; it must report nothing missing. These are not App Store builds, and nothing is submitted for review.
+- If the same push changed the Android app, also release it from the Android repo with `python3 tools/release.py` (GitHub APK + Google APK + Play), then run its `--check`.
 
 ## TestFlight and App Store screenshots
 

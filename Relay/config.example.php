@@ -4,6 +4,7 @@ return [
     'data_dir' => __DIR__ . '/data',              // relay.sqlite, relay-keypair.json, relay.log; must not be web-reachable
     'base_path' => '',                            // set if the relay lives in a subfolder, e.g. '/relay'
     'zood_api' => 'https://api.zood.xyz/1',
+    'zood_account_path' => __DIR__ . '/data/relay-zood.json', // from tools/create-zood-account.php; Zood needs a token for key lookups
     'http2' => true,                              // APNs requires HTTP/2
     'verify_tls' => true,
     'apns' => [

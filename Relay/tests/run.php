@@ -31,6 +31,16 @@ foreach (['a', 'b', 'c', 'd'] as $name) {
 }
 file_put_contents("$tmp/state/users.json", json_encode($users));
 
+// The relay's own Zood account (Zood only serves /users/{id} with a token) and the mock Zood server's key.
+$relayAccount = sodium_crypto_box_keypair();
+$zoodServer = sodium_crypto_box_keypair();
+file_put_contents("$tmp/data/relay-zood.json", json_encode(['username' => 'amidstrelaytest',
+    'secret_key' => base64_encode(sodium_crypto_box_secretkey($relayAccount))]));
+file_put_contents("$tmp/state/zood-auth.json", json_encode(['username' => 'amidstrelaytest',
+    'account_public' => base64_encode(sodium_crypto_box_publickey($relayAccount)),
+    'server_secret' => base64_encode(sodium_crypto_box_secretkey($zoodServer)),
+    'server_public' => base64_encode(sodium_crypto_box_publickey($zoodServer))]));
+
 $config = var_export([
     'data_dir' => "$tmp/data", 'base_path' => '', 'zood_api' => 'http://127.0.0.1:8092/zood', 'http2' => false, 'verify_tls' => true,
     'apns' => ['key_path' => "$tmp/data/apns.p8", 'key_id' => 'TESTKEY123', 'team_id' => 'ZQ357M85HS', 'bundle_id' => 'com.bensanzone.amidst',
@@ -66,8 +76,14 @@ function call(string $method, string $path, ?array $body = null, ?array $as = nu
         $headers[] = 'X-Amidst-User: ' . ($override['user'] ?? $as['id']);
         $headers[] = 'X-Amidst-Proof: ' . base64_encode($nonce) . '.' . base64_encode(sodium_crypto_box($statement, $nonce, $pair));
     }
+    // Like the apps: IIS on the real host only passes GET and POST to PHP, so PUT and DELETE travel as POST.
+    $wire = $method;
+    if ($method === 'PUT' || $method === 'DELETE') {
+        $headers[] = "X-HTTP-Method-Override: $method";
+        $wire = 'POST';
+    }
     $ch = curl_init("http://127.0.0.1:8091$path");
-    curl_setopt_array($ch, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => $headers, CURLOPT_RETURNTRANSFER => true,
+    curl_setopt_array($ch, [CURLOPT_CUSTOMREQUEST => $wire, CURLOPT_HTTPHEADER => $headers, CURLOPT_RETURNTRANSFER => true,
         CURLOPT_POSTFIELDS => $override['send_body'] ?? $json]);
     $out = curl_exec($ch);
     $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
@@ -105,6 +121,8 @@ check('B registers an iPhone (APNs + location push token)', $s === 204);
 check('B registers a UnifiedPush phone', $s === 204);
 [$s] = call('PUT', "/v1/users/{$c['id']}/devices/" . $dev(), ['service' => 'fcm', 'token' => 'fcm-token-for-c'], $c);
 check('C registers a Play-build phone (FCM)', $s === 204);
+$logins = array_values(array_filter(pushes($tmp), fn($x) => $x['service'] === 'zood-login'));
+check('Relay signed in to Zood once with its own account to look keys up', count($logins) === 1 && $logins[0]['ok']);
 
 $envelope = ['id' => 42, 'cipherText' => base64_encode(random_bytes(120)), 'nonce' => base64_encode(random_bytes(24)), 'sentDate' => time()];
 [$s, $r] = call('POST', "/v1/users/{$b['id']}/wake", ['kind' => 'message', 'envelope' => $envelope], $a);
@@ -173,6 +191,17 @@ check('Unregistering a phone works', $s === 204);
 
 $log = is_file("$tmp/data/relay.log") ? file_get_contents("$tmp/data/relay.log") : '';
 check('The relay log never contains tokens or user IDs', !str_contains($log, $apnsToken) && !str_contains($log, 'dead-token') && !str_contains($log, $a['id']));
+
+// Zood expires the relay's token: the next lookup signs in again instead of failing.
+file_put_contents("$tmp/state/zood-token", 'expired-elsewhere');
+$pair = sodium_crypto_box_keypair();
+$e = ['id' => bin2hex(random_bytes(16)), 'secret' => sodium_crypto_box_secretkey($pair)];
+$users[$e['id']] = base64_encode(sodium_crypto_box_publickey($pair));
+file_put_contents("$tmp/state/users.json", json_encode($users));
+pushes($tmp);
+[$s] = call('PUT', "/v1/users/{$e['id']}/devices/" . $dev(), ['service' => 'fcm', 'token' => 'fcm-token-for-e'], $e);
+$logins = array_values(array_filter(pushes($tmp), fn($x) => $x['service'] === 'zood-login'));
+check('Expired relay token: signs in again and the request still succeeds', $s === 204 && count($logins) === 1 && $logins[0]['ok']);
 
 echo $failures === 0 ? "All relay tests passed.\n" : "$failures relay test(s) failed. Logs: $tmp\n";
 exit($failures === 0 ? 0 : 1);

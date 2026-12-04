@@ -15,6 +15,12 @@ header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+// Shared IIS hosting only hands GET and POST to PHP (PUT/DELETE get 405 from the static file handler), so the apps
+// send PUT and DELETE as POST with this header. The signed proof covers the real method, so it can't be changed.
+$override = strtoupper((string)($_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'] ?? ''));
+if ($method === 'POST' && ($override === 'PUT' || $override === 'DELETE')) {
+    $method = $override;
+}
 // IIS URL Rewrite leaves the original path in UNENCODED_URL and puts the front controller in REQUEST_URI.
 $uri = $_SERVER['REQUEST_URI'] ?? '/';
 if (($_SERVER['IIS_WasUrlRewritten'] ?? '') === '1' && isset($_SERVER['UNENCODED_URL'])) {

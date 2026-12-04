@@ -95,7 +95,12 @@ final class Relay
 
     private function auth(): Auth
     {
-        return new Auth($this->store, $this->http, $this->cfg['zood_api'], $this->keypair['secret']);
+        $account = null;
+        $accountPath = $this->cfg['zood_account_path'] ?? ($this->cfg['data_dir'] . '/relay-zood.json');
+        if (is_file($accountPath)) {
+            $account = json_decode((string)file_get_contents($accountPath), true) ?: null;
+        }
+        return new Auth($this->store, $this->http, $this->cfg['zood_api'], $this->keypair['secret'], $account);
     }
 
     private function json(string $body): array

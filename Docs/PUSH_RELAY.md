@@ -42,8 +42,18 @@ day), opens the box with its secret key, and checks:
 - the time is within 5 minutes;
 - the 16-byte request ID hasn't been seen in the last 10 minutes (replay protection).
 
-Opening the box proves the caller holds that Zood account's secret key. No Zood password or access token ever
-reaches the relay.
+Opening the box proves the caller holds that Zood account's secret key. No user's Zood password or access token
+ever reaches the relay.
+
+Zood only answers `/users/<id>` with an access token, so the relay has its own Zood account (created once with
+`php Relay/tools/create-zood-account.php`). It signs in with Zood's challenge protocol using that account's secret
+key, caches the token for 6 hours, and signs in again when Zood returns 401. The account file lives in the data
+folder as `relay-zood.json` (`username`, `secret_key`); the full copy, with its password, stays in
+`~/.config/amidst-stores/relay-zood.json`. Zood's JSON is snake_case (`public_key`).
+
+The host's IIS only hands GET and POST to PHP; PUT and DELETE get 405 from the static file handler. The apps send
+them as `POST` with `X-HTTP-Method-Override: PUT|DELETE`. The proof signs the real method, so the header can't
+turn one request into another.
 
 ## Endpoints
 
@@ -101,6 +111,7 @@ Returns `{"delivered": <phones reached>, "devices": <phones registered>}`. A dea
 <site root>/../amidst-relay-data/   outside the web root where possible; otherwise a folder web.config denies
     relay.sqlite        devices, seen request IDs, rate-limit counters
     relay-keypair.json  the relay's crypto_box key pair, created on first run
+    relay-zood.json     the relay's own Zood account (username + secret key) for public-key lookups
     apns.p8, fcm.json   push credentials (uploaded by FTP, never committed)
     config.php          key IDs, team ID, bundle ID, FCM project ID
     relay.log           errors only; no tokens, IDs or envelopes

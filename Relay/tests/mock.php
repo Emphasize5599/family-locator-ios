@@ -28,10 +28,43 @@ function jwtValid(string $jwt, string $publicPem, bool $es256): bool
 }
 
 header('Content-Type: application/json');
+// Zood: the relay signs in with the challenge protocol, then looks users up with its token (snake_case JSON).
+$zoodAuth = is_file("$state/zood-auth.json") ? json_decode(file_get_contents("$state/zood-auth.json"), true) : [];
+$validToken = is_file("$state/zood-token") ? trim(file_get_contents("$state/zood-token")) : null;
+if ($path === '/zood/public-key') {
+    echo json_encode(['public_key' => $zoodAuth['server_public']]);
+    return;
+}
+if ($method === 'POST' && $path === "/zood/sessions/{$zoodAuth['username']}/challenge") {
+    $c = ['challenge' => random_bytes(32), 'creation_date' => gmdate('c')];
+    file_put_contents("$state/zood-challenge", json_encode(array_map('base64_encode', $c)));
+    echo json_encode(['user' => ['public_key' => $zoodAuth['account_public']], 'challenge' => base64_encode($c['challenge']),
+        'creation_date' => base64_encode($c['creation_date'])]);
+    return;
+}
+if ($method === 'POST' && $path === "/zood/sessions/{$zoodAuth['username']}/challenge-response") {
+    $expected = json_decode((string)@file_get_contents("$state/zood-challenge"), true) ?? [];
+    @unlink("$state/zood-challenge");
+    $pair = sodium_crypto_box_keypair_from_secretkey_and_publickey(base64_decode($zoodAuth['server_secret']), base64_decode($zoodAuth['account_public']));
+    $in = json_decode($body, true) ?? [];
+    $open = fn(string $f) => @sodium_crypto_box_open(base64_decode($in[$f]['cipher_text'] ?? ''), base64_decode($in[$f]['nonce'] ?? '') ?: str_repeat("\0", 24), $pair);
+    $ok = $expected && $open('challenge') === base64_decode($expected['challenge']) && $open('creation_date') === base64_decode($expected['creation_date']);
+    record($state, ['service' => 'zood-login', 'ok' => $ok]);
+    if (!$ok) { http_response_code(401); echo '{"error_code":4}'; return; }
+    $token = bin2hex(random_bytes(8));
+    file_put_contents("$state/zood-token", $token);
+    echo json_encode(['id' => base64_encode(random_bytes(16)), 'access_token' => $token]);
+    return;
+}
 if (preg_match('#^/zood/users/([0-9a-f]{32})$#', $path, $m)) {
+    if ($validToken === null || ($headers['x-oscar-access-token'] ?? '') !== $validToken) {
+        http_response_code(401);
+        echo '{"error_message":"invalid/missing access token","error_code":15}';
+        return;
+    }
     $users = json_decode(file_get_contents("$state/users.json"), true);
     if (!isset($users[$m[1]])) { http_response_code(404); echo '{}'; return; }
-    echo json_encode(['username' => 'user' . substr($m[1], 0, 4), 'publicKey' => $users[$m[1]]]);
+    echo json_encode(['username' => 'user' . substr($m[1], 0, 4), 'public_key' => $users[$m[1]]]);
     return;
 }
 if (preg_match('#^/apns/3/device/(.+)$#', $path, $m)) {

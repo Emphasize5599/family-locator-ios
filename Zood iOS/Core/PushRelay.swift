@@ -129,8 +129,16 @@ import Foundation
     private func send<Body: Encodable>(_ method: String, _ path: String, body: Body?, credentials: Credentials) async throws -> Int {
         let json = try body.map { try JSONEncoder().encode($0) } ?? Data()
         var request = URLRequest(url: URL(string: path, relativeTo: Self.baseURL)!, timeoutInterval: 15)
-        request.httpMethod = method
-        request.httpBody = body == nil ? nil : json
+        // The relay's host only hands GET and POST to PHP, so PUT and DELETE travel as POST with an override header.
+        // The proof still signs the real method, so the header can't turn one request into another.
+        if method == "PUT" || method == "DELETE" {
+            request.httpMethod = "POST"
+            request.setValue(method, forHTTPHeaderField: "X-HTTP-Method-Override")
+            request.httpBody = json
+        } else {
+            request.httpMethod = method
+            request.httpBody = body == nil ? nil : json
+        }
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(credentials.userID.hexString, forHTTPHeaderField: "X-Amidst-User")
         request.setValue(try await proof(method, path, json, credentials), forHTTPHeaderField: "X-Amidst-Proof")
