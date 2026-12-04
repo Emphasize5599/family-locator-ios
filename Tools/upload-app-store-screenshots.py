@@ -130,6 +130,13 @@ def main():
                 'relationships': {'appStoreVersionLocalization': {
                     'data': {'type': 'appStoreVersionLocalizations', 'id': loc['id']}}}}})['data']['id']
             old = []
+        # A set holds at most 10 screenshots. When old + new won't fit (the Duo slot holds 6), remove just enough
+        # old ones first, newest first, so leftovers from an interrupted run go before the originals.
+        overflow = len(old) + len(files) - 10
+        if overflow > 0:
+            for i in old[-overflow:]:
+                asc.request('DELETE', f'/appScreenshots/{i}')
+            old = old[:-overflow]
         new = [upload(asc, set_id, f) for f in files]
         # Wait until Apple has processed the new images before removing the old ones.
         for _ in range(60):
