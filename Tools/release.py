@@ -32,6 +32,8 @@ from appstoreconnect import Client  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 REPO = 'Emphasize5599/family-locator-ios'
 ENTITLEMENTS = ROOT / 'Tools/release-entitlements'
+# Live Requests while closed, and specific notification text. Each needs <name>.entitlements in ENTITLEMENTS.
+EXTENSIONS = ['AmidstLocationPush', 'AmidstNotifications']
 EDITABLE = {'PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'}
 REVIEW_FIELDS = ('contactFirstName', 'contactLastName', 'contactPhone', 'contactEmail', 'demoAccountName',
                  'demoAccountPassword', 'demoAccountRequired')
@@ -108,7 +110,11 @@ def build_ipas(version, build, out):
         sys.exit('Debug tour fixtures are in the Release binary')
     if sh('lipo', '-archs', str(app / 'Amidst')) != 'arm64':
         sys.exit('The Release binary is not arm64-only')
-    print(f"  built {version} ({build}), minimum iOS {info['MinimumOSVersion']}, privacy manifest, no tour fixtures")
+    extensions = sorted(e.stem for e in (app / 'PlugIns').glob('*.appex'))
+    if extensions != EXTENSIONS:
+        sys.exit(f'Expected extensions {EXTENSIONS}, built {extensions}')
+    print(f"  built {version} ({build}), minimum iOS {info['MinimumOSVersion']}, privacy manifest, no tour fixtures, "
+          f"extensions {', '.join(extensions)}")
 
     ipas = []
     for kind in ('unsigned', 'fakesigned'):
@@ -117,7 +123,7 @@ def build_ipas(version, build, out):
         copy = stage / 'Payload/Amidst.app'
         if kind == 'fakesigned':
             for ext in (copy / 'PlugIns').glob('*.appex'):
-                sh('codesign', '-f', '-s', '-', '--entitlements', str(ENTITLEMENTS / 'extension.entitlements'), str(ext))
+                sh('codesign', '-f', '-s', '-', '--entitlements', str(ENTITLEMENTS / f'{ext.stem}.entitlements'), str(ext))
             sh('codesign', '-f', '-s', '-', '--entitlements', str(ENTITLEMENTS / 'app.entitlements'), str(copy))
             sh('codesign', '--verify', '--deep', str(copy))
         ipa = out / f'Amidst-{version}-{kind}.ipa'

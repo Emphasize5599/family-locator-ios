@@ -1,21 +1,33 @@
 import Foundation
 import UserNotifications
 
-/// One generic notification represents the pending inbox, with no names or locations on the lock screen.
+/// Local notifications for friend requests the app finds while catching up in the background. A request the
+/// notification extension already announced from its push isn't announced again.
 @MainActor enum RequestNotifications {
-    static let identifier = "amidst.friend-requests"
+    static let identifier = FriendNotificationText.Thread.requests.rawValue
 
-    static func show() {
+    static func show(_ requests: [PendingRequest]) {
+        let fresh = requests.filter { !SharedContainer.wasAnnounced($0.id) }
+        guard !fresh.isEmpty else { return }
+        SharedContainer.recordAnnounced(fresh.map(\.id))
+        let text = FriendNotificationText.requests(from: fresh.map(\.displayName))
         let content = UNMutableNotificationContent()
-        content.title = "Amidst"
-        content.body = String(localized: "You have a new friend request.")
-        content.threadIdentifier = identifier
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
+        content.title = text.title
+        content.body = text.body
+        content.sound = .default
+        content.threadIdentifier = text.thread.rawValue
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: identifier + "." + UUID().uuidString,
+                                                                     content: content, trigger: nil))
     }
 
+    /// Nothing is pending any more: remove every request notification, including the ones from pushes.
     static func clear() {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [identifier])
-        center.removeDeliveredNotifications(withIdentifiers: [identifier])
+        center.getDeliveredNotifications { delivered in
+            let ids = delivered.filter { $0.request.content.threadIdentifier == identifier || $0.request.identifier == identifier }
+                .map(\.request.identifier)
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids)
+        }
     }
 }

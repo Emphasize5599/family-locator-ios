@@ -32,8 +32,34 @@ nonisolated enum SharedContainer {
         set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: liveRequestsKey) }
     }
 
+    private static let blockedKey = "blockedUserIDs"
+    private static let announcedKey = "announcedRequestSenders"
+
+    /// Who this account has blocked, copied from SafetyStore (which only the app can read) so the notification
+    /// extension never names a blocked person.
+    static var blockedUserIDs: Set<Data> {
+        get { Set((UserDefaults(suiteName: appGroup)?.array(forKey: blockedKey) as? [Data]) ?? []) }
+        set { UserDefaults(suiteName: appGroup)?.set(Array(newValue), forKey: blockedKey) }
+    }
+
+    /// Request senders a notification already named (by the extension or the app), with when, so a request isn't
+    /// announced twice when the app catches up later. Entries older than a week are dropped.
+    static func wasAnnounced(_ sender: Data) -> Bool {
+        let all = UserDefaults(suiteName: appGroup)?.dictionary(forKey: announcedKey) as? [String: Date] ?? [:]
+        return all[sender.base64EncodedString()].map { $0.timeIntervalSinceNow > -7 * 86400 } ?? false
+    }
+
+    static func recordAnnounced(_ senders: [Data]) {
+        guard let defaults = UserDefaults(suiteName: appGroup) else { return }
+        var all = (defaults.dictionary(forKey: announcedKey) as? [String: Date] ?? [:]).filter { $0.value.timeIntervalSinceNow > -7 * 86400 }
+        for sender in senders { all[sender.base64EncodedString()] = Date() }
+        defaults.set(all, forKey: announcedKey)
+    }
+
     static func clearSettings() {
-        UserDefaults(suiteName: appGroup)?.removeObject(forKey: liveRequestsKey)
+        for key in [liveRequestsKey, blockedKey, announcedKey] {
+            UserDefaults(suiteName: appGroup)?.removeObject(forKey: key)
+        }
     }
 }
 

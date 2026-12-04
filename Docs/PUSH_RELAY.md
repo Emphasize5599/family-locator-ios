@@ -93,7 +93,7 @@ the receiving app then fetches its inbox from Zood as usual.
 
 | Receiver's service | `kind: message` | `kind: live-request` |
 | --- | --- | --- |
-| `apns` | Alert push with `mutable-content: 1` and a generic "New activity in Amidst" text; the envelope rides in the payload so a Notification Service Extension can decrypt it and write the real text. | Location push to `locationToken` (topic `com.bensanzone.amidst.location-query`, push type `location`) if registered; otherwise a background push (`content-available: 1`). |
+| `apns` | Alert push with `mutable-content: 1` and a generic "New activity in Amidst" text; the envelope rides in the payload, and the `AmidstNotifications` Notification Service Extension decrypts it on the phone and replaces the text with a specific one naming the friend (`Shared/FriendNotificationText.swift`). Without an envelope it still names the sender, looked up by `senderId`. | Location push to `locationToken` (topic `com.bensanzone.amidst.location-query`, push type `location`) if registered; otherwise a background push (`content-available: 1`). |
 | `fcm` | High-priority data message carrying the envelope. | High-priority data message `{"kind": "live-request"}`. |
 | `unifiedpush` | `POST` to the endpoint with the same JSON. | Same, `{"kind": "live-request"}`. |
 

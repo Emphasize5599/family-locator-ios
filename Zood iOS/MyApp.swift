@@ -82,7 +82,9 @@ final class RefreshDelegate: NSObject, UIApplicationDelegate, UNUserNotification
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                              didReceive response: UNNotificationResponse) async {
-        guard response.notification.request.identifier == "amidst.friend-requests",
+        let content = response.notification.request.content
+        guard content.threadIdentifier == FriendNotificationText.Thread.requests.rawValue
+                || response.notification.request.identifier == FriendNotificationText.Thread.requests.rawValue,
               response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
         await MainActor.run {
             if model.credentials != nil { model.openRequestsFromNotification = true }

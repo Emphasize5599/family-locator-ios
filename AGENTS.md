@@ -32,6 +32,14 @@ When the user asks you to run a screenshot tour from the Xcode assistant, make i
 - Keep the HTML gallery/ZIP as a portable companion. CLI and GitHub runs alone cannot populate Xcode's device-interaction panel.
 - Report the actual side-panel coverage if tools prevent publishing the full tour. Close the session after capture to release resources.
 
+# Notifications
+
+Every notification names the person (their nickname if known, otherwise their @username) and says exactly what happened. Never ship a generic "New activity" or "Activity from Amidst" text.
+
+- The words live in one place per platform: iOS `Shared/FriendNotificationText.swift` (used by the app and the `AmidstNotifications` Notification Service Extension, which decrypts the relay's push on the phone) and Android `FriendNotifications.java` with its `notify_*` strings. Keep the two in step.
+- Review rule: when a change adds or changes an event a friend can cause (a new `CommType`, a new relay wake kind in `PushRelay.wakeKind`, or new behaviour for an existing one), update both notification texts in the same change. Check that the event still notifies or stays silent on purpose, and list the notification changes in the release notes.
+- Never notify about denials, blocks or sharing being turned off; the requests screen promises people aren't told.
+
 # Verification resources
 
 - This Mac has 8 GB of RAM. Run only one simulator or emulator at a time, including across iOS and Android. Shut down the current one before starting another.

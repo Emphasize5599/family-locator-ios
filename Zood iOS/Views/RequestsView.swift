@@ -7,6 +7,8 @@ struct RequestsView: View {
     @State private var error: String?
     @State private var busy = false
     @State private var expandedRequestID: Data?
+    /// Accept Only sits under Accept & Share at exactly its width, not across the whole card.
+    @State private var acceptAndShareWidth: CGFloat?
     @ScaledMetric(relativeTo: .subheadline) private var actionHeight: CGFloat = 48
     /// A Deny or Block waiting for confirmation.
     @State private var decision: RequestDecision?
@@ -24,7 +26,7 @@ struct RequestsView: View {
     var body: some View {
         ContentFittedSheet(title: "Pending Requests") {
             VStack(alignment: .leading, spacing: Spacing.large) {
-                Text(model.sharesWithNewFriends ? "Accept & Share connects you and shares your location. Choose Accept Only from its menu to connect without sharing yours. People aren’t notified if you deny their request or block them." : "After approving, you can choose whether to share your location back. People aren’t notified if you deny their request or block them.")
+                Text(model.sharesWithNewFriends ? "Accept & Share connects you and shares your location. Tap its arrow and choose Accept Only to connect without sharing yours. People aren’t notified if you deny their request or block them." : "After approving, you can choose whether to share your location back. People aren’t notified if you deny their request or block them.")
                     .font(.subheadline).foregroundStyle(.secondary)
                 if requests.isEmpty {
                     Label("No pending requests", systemImage: "bell")
@@ -64,6 +66,7 @@ struct RequestsView: View {
                         }
                         if shareOnApproval, expandedRequestID == request.id {
                             requestButton("Accept Only", tint: .green) { accept(request, shareBack: false) }
+                                .frame(width: acceptAndShareWidth)
                                 .transition(.opacity)
                         }
                     }
@@ -145,6 +148,17 @@ struct RequestsView: View {
         .buttonStyle(.plain)
         .foregroundStyle(FilledActionTint.green.foreground)
         .background(FilledActionTint.green.fill, in: RoundedRectangle(cornerRadius: 12))
+        .background(GeometryReader { proxy in
+            Color.clear.preference(key: AcceptAndShareWidthKey.self, value: proxy.size.width)
+        })
+        .onPreferenceChange(AcceptAndShareWidthKey.self) { width in
+            if width > 0 { acceptAndShareWidth = width }
+        }
+    }
+
+    private struct AcceptAndShareWidthKey: PreferenceKey {
+        static let defaultValue: CGFloat = 0
+        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
     }
 
     private func accept(_ request: PendingRequest, shareBack: Bool) {

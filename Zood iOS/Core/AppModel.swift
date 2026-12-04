@@ -53,7 +53,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var credentials: Credentials?
     @Published private(set) var local = LocalData()
     @Published private(set) var isConnected = false
-    @Published private(set) var safety = SafetyState()
+    @Published private(set) var safety = SafetyState() {
+        // The notification extension can't read SafetyStore, so it gets the block list from the App Group.
+        didSet { if safety.blocked.keys != oldValue.blocked.keys { SharedContainer.blockedUserIDs = Set(safety.blocked.keys) } }
+    }
     @Published var safetyError: String?
     @Published private(set) var requestStatuses: [Data: UpdateRequestStatus] = [:]
     /// Friend-bar folders (see FriendFolders.swift). Saved on this iPhone per account.
@@ -955,8 +958,11 @@ final class AppModel: ObservableObject {
                let previous, previous.batteryLevel.map({ (0...100).contains($0) }) == true,
                !previous.isLowBattery {
                 let notification = UNMutableNotificationContent()
-                notification.title = String(localized: "Low battery")
-                notification.body = String(localized: "A friend’s phone is low on battery. Open Amidst to see more.")
+                let text = FriendNotificationText.lowBattery(local.friends[user.userID]?.displayName ?? "@\(user.username)",
+                                                             level: fix.batteryLevel ?? 0)
+                notification.title = text.title
+                notification.body = text.body
+                notification.threadIdentifier = text.thread.rawValue
                 try? await UNUserNotificationCenter.current().add(UNNotificationRequest(
                     identifier: "low-battery-" + user.userID.base64EncodedString(), content: notification, trigger: nil))
             }
@@ -1786,7 +1792,9 @@ final class AppModel: ObservableObject {
         try SafetyStore.save(state, for: id)
         safety = state
         if next.isEmpty { RequestNotifications.clear() }
-        else if !isForeground, !next.isSubset(of: previous) { RequestNotifications.show() }
+        else if !isForeground {
+            RequestNotifications.show(state.visibleRequests.filter { !previous.contains($0.id) })
+        }
     }
 
     /// Declines an incoming request; the sender isn't notified.
