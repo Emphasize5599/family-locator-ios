@@ -284,7 +284,7 @@ struct FriendPanel: View {
         HStack(spacing: Spacing.tight) {
             if let platform = friend.device?.platform { PlatformBadge(platform: platform) }
             // Drawn by UIKit with the same symbol configuration as ⋯ and ✕, so all three match.
-            PanelIconButton(systemName: "pencil.circle", tint: UIColor(Color.zoodBlueDark),
+            PanelIconButton(systemName: "pencil.circle", tint: UIColor(Color.zoodBlueFill),
                             accessibilityLabel: String(localized: "Edit friend's nickname")) {
                 beginNicknameEdit(friend)
             }
@@ -572,7 +572,7 @@ struct FriendPanel: View {
             // The tap area reaches 8 points past the icon without adding to the layout, so the (?) sits
             // right after its text and doesn't push the line apart.
             Image(systemName: explanation == kind ? "questionmark.circle.fill" : "questionmark.circle")
-                .foregroundStyle(Color.zoodBlueDark)
+                .foregroundStyle(Color.zoodBlueFill)
                 .padding(8)
                 .contentShape(Rectangle())
                 .padding(-8)
@@ -717,7 +717,7 @@ private struct FriendMenu: UIViewRepresentable {
     func makeUIView(context: Context) -> UIButton {
         let button = UIButton(type: .system)
         button.setImage(UIImage(systemName: "ellipsis.circle", withConfiguration: panelIconConfig), for: .normal)
-        button.tintColor = UIColor(Color.zoodBlueDark)
+        button.tintColor = UIColor(Color.zoodBlueFill)
         button.showsMenuAsPrimaryAction = true
         if #available(iOS 16, *) { button.preferredMenuElementOrder = .fixed }
         button.accessibilityLabel = String(localized: "More")

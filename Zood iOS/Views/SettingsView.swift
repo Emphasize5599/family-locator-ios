@@ -1,15 +1,11 @@
 import SwiftUI
-import UserNotifications
 
-/// Settings: profile, location permission status, privacy and support links, and the account
-/// (blocked users, log out, delete account).
+/// Settings: the account, General (the Permissions submenu and alerts), sharing, appearance, the friend bar,
+/// and privacy and support links.
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var notificationStatus = UNAuthorizationStatus.notDetermined
-    @State private var showingPermissions = false
+    @State private var showingPermissions = ScreenshotTour.scene == "settings-permissions"
     @AppStorage("amidstAppearance") private var appearance: AmidstAppearance = .system
     private var folderColumns: Int { model.accountPreferences.folderColumns ?? FolderGrid.defaultColumns }
     private var folderRows: Int { model.accountPreferences.folderRows ?? FolderGrid.defaultRows }
@@ -39,6 +35,20 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    // A standard pushed submenu: every system permission, each with its own toggle.
+                    NavigationLink(isActive: $showingPermissions) {
+                        PermissionSetupView.settingsMenu().environmentObject(model)
+                    } label: {
+                        Label("Permissions", systemImage: "checkmark.shield")
+                    }
+                    Toggle(isOn: $model.lowBatteryAlerts) {
+                        SettingsHelpLabel(title: "Low Battery Alerts", detail: "Tells you when a friend’s phone is running low on battery, so you know why their location may stop updating. Notifications never show names or locations.")
+                    }
+                } header: {
+                    Text("General").settingsHeaderStyle()
+                }
+
+                Section {
                     NavigationLink {
                         SharingOverview()
                     } label: {
@@ -53,51 +63,6 @@ struct SettingsView: View {
                     Text("Location Sharing").settingsHeaderStyle()
                 } footer: {
                     Text(DefaultSharingToggle.refreshExplanation)
-                }
-
-                Section {
-                    Toggle("Low Battery Alerts", isOn: $model.lowBatteryAlerts)
-                    Button(notificationStatus == .notDetermined ? "Allow Notifications" : "Notification Settings") {
-                        if notificationStatus == .notDetermined {
-                            Task {
-                                _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
-                                await updateNotificationStatus()
-                            }
-                        } else if let url = URL(string: UIApplication.openSettingsURLString) {
-                            openURL(url)
-                        }
-                    }
-                } header: {
-                    SettingsHelpLabel(title: "Notifications", detail: "Amidst can tell you about friend requests and other activity while it isn't open. Notifications never show names or locations.")
-                        .settingsHeaderStyle()
-                }
-
-                Section {
-                    BackgroundRefreshView(showsStatus: true)
-                } header: {
-                    BackgroundRefreshHelp().settingsHeaderStyle()
-                }
-
-                Section {
-                    Button {
-                        showingPermissions = true
-                    } label: {
-                        Label("Permissions", systemImage: "checkmark.shield")
-                    }
-                    HStack {
-                        Text("Permission")
-                        Spacer()
-                        Text(permissionDescription).foregroundStyle(.secondary)
-                    }
-                    if !model.location.hasAlwaysPermission {
-                        Button("Open Settings") {
-                            openURL(URL(string: UIApplication.openSettingsURLString)!)
-                        }
-                    }
-                } header: {
-                    SettingsHelpLabel(title: "Location Access",
-                                      detail: "Choose Always in iPhone Settings to share while Amidst is in the background. You can see friends who share with you even with your own location turned off.")
-                        .settingsHeaderStyle()
                 }
 
                 Section {
@@ -167,24 +132,6 @@ struct SettingsView: View {
         // A sheet resolves its own color-scheme preference independently of the presenting map.
         .preferredColorScheme(appearance.colorScheme)
         .compatFullHeightSheet()
-        .sheet(isPresented: $showingPermissions) {
-            PermissionSetupView(onBack: { showingPermissions = false },
-                                onContinue: { showingPermissions = false }, buttonTitle: "Done")
-        }
-        .task(id: scenePhase) { await updateNotificationStatus() }
-    }
-
-    private func updateNotificationStatus() async {
-        notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-    }
-
-    private var permissionDescription: String {
-        switch model.location.authorization {
-        case .authorizedAlways: return String(localized: "Always")
-        case .authorizedWhenInUse: return String(localized: "While Using")
-        case .denied, .restricted: return String(localized: "Off")
-        default: return String(localized: "Not Set")
-        }
     }
 }
 
@@ -225,7 +172,7 @@ struct SettingsHelpLabel: View {
         } label: {
             Image(systemName: showingHelp ? "questionmark.circle.fill" : "questionmark.circle")
                 .font(.footnote)
-                .foregroundStyle(Color.zoodBlueDark)
+                .foregroundStyle(Color.zoodBlueFill)
                 .padding(8)
                 .contentShape(Rectangle())
                 .padding(-8)
@@ -297,7 +244,7 @@ struct AccountView: View {
                         }
                         .buttonStyle(.borderless)
                     }
-                    PanelIconButton(systemName: "pencil.circle", tint: UIColor(Color.zoodBlueDark),
+                    PanelIconButton(systemName: "pencil.circle", tint: UIColor(Color.zoodBlueFill),
                                     accessibilityLabel: String(localized: "Edit Nickname"), action: beginNicknameEdit)
                         .frame(width: 44, height: 44)
                 }

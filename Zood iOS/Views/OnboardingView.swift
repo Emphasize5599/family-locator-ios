@@ -307,12 +307,48 @@ struct PermissionSetupView: View {
     @State private var notifications = false
     @State private var contacts = false
     @State private var motion = false
+    @State private var refreshStatus = UIApplication.shared.backgroundRefreshStatus
+    @State private var lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
     let onBack: () -> Void
     let onContinue: () -> Void
     var buttonTitle: LocalizedStringKey = "Continue"
+    /// In Settings the list is a pushed submenu: no own navigation stack, Back or Continue button.
+    var inSettings = false
+
+    init(onBack: @escaping () -> Void, onContinue: @escaping () -> Void, buttonTitle: LocalizedStringKey = "Continue") {
+        self.onBack = onBack
+        self.onContinue = onContinue
+        self.buttonTitle = buttonTitle
+    }
+
+    /// The Permissions submenu inside Settings.
+    static func settingsMenu() -> PermissionSetupView {
+        var view = PermissionSetupView(onBack: {}, onContinue: {})
+        view.inSettings = true
+        return view
+    }
 
     var body: some View {
-        CompatNavigationStack {
+        if inSettings {
+            form
+                .navigationTitle("Permissions")
+                .navigationBarTitleDisplayMode(.inline)
+                .task(id: phase) { await refresh() }
+                .task { await watchSystemChanges() }
+        } else {
+            CompatNavigationStack {
+                form
+                    .navigationTitle("Permissions")
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarLeading) { Button("Back", action: onBack) }
+                    }
+            }
+            .task(id: phase) { await refresh() }
+            .task { await watchSystemChanges() }
+        }
+    }
+
+    private var form: some View {
             Form {
                 Section {
                     Toggle(isOn: permission(model.location.hasAnyPermission) {
@@ -338,24 +374,49 @@ struct PermissionSetupView: View {
                             row("Motion & Fitness", "Shows your friends whether you’re walking, running, or driving while you share.", "figure.walk")
                         }
                     }
+                    // Background App Refresh has no prompt: both directions are changed in iPhone Settings.
+                    Toggle(isOn: Binding(get: { refreshStatus == .available && !lowPowerMode }, set: { _ in settings() })) {
+                        row("Background App Refresh", backgroundRefreshDetail, "arrow.clockwise")
+                    }
+                    .disabled(refreshStatus == .restricted)
                 } header: {
-                    Text("Choose what to allow")
+                    if !inSettings { Text("Choose what to allow") }
                 } footer: {
-                    Text("Every permission is optional. You can change these choices later in Settings.")
+                    Text(inSettings
+                         ? "Every permission is optional. Amidst asks the first time you turn one on; after that, changes open iPhone Settings. Notifications never show names or locations."
+                         : "Every permission is optional. You can change these choices later in Settings.")
                 }
-                Button(action: onContinue) {
-                    Text(buttonTitle).frame(maxWidth: .infinity, minHeight: 32)
+                if !inSettings {
+                    Button(action: onContinue) {
+                        Text(buttonTitle).frame(maxWidth: .infinity, minHeight: 32)
+                    }
+                    .prominentActionStyle(tint: .blue)
+                    .listRowBackground(Color.clear)
                 }
-                .prominentActionStyle(tint: .blue)
-                .listRowBackground(Color.clear)
             }
-            .tint(.zoodBlue)
-            .navigationTitle("Permissions")
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) { Button("Back", action: onBack) }
+            // Switches that are on use Amidst green, like Share with New Friends.
+            .tint(.zoodGreenFill)
+    }
+
+    private var backgroundRefreshDetail: LocalizedStringKey {
+        if refreshStatus == .restricted { return "Restricted on this device." }
+        if lowPowerMode { return "Paused by Low Power Mode. Lets Amidst catch up while it’s closed." }
+        return "Lets Amidst catch up on requests and locations while it’s closed."
+    }
+
+    private func watchSystemChanges() async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { @MainActor in
+                for await _ in NotificationCenter.default.notifications(named: UIApplication.backgroundRefreshStatusDidChangeNotification) {
+                    await refresh()
+                }
+            }
+            group.addTask { @MainActor in
+                for await _ in NotificationCenter.default.notifications(named: .NSProcessInfoPowerStateDidChange) {
+                    await refresh()
+                }
             }
         }
-        .task(id: phase) { await refresh() }
     }
 
     private func row(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, _ icon: String) -> some View {
@@ -382,6 +443,8 @@ struct PermissionSetupView: View {
         contacts = contactStatus == .authorized
         if #available(iOS 18, *), contactStatus == .limited { contacts = true }
         motion = CMMotionActivityManager.authorizationStatus() == .authorized
+        refreshStatus = UIApplication.shared.backgroundRefreshStatus
+        lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
     private func requestNotifications() async {

@@ -105,7 +105,7 @@ struct TimedShareView: View {
                         .stroke(Color.secondary.opacity(0.2), lineWidth: 10)
                     Circle()
                         .trim(from: 0, to: fraction)
-                        .stroke(Color.zoodBlue, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                        .stroke(Color.zoodBlueFill, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .animation(.linear(duration: 1), value: fraction)
                     HStack(spacing: 2) {
@@ -135,7 +135,7 @@ struct TimedShareView: View {
                 path.addLine(to: CGPoint(x: 6, y: 6))
                 path.addLine(to: CGPoint(x: 11, y: 1))
             }
-                .stroke(Color.zoodBlueDark, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                .stroke(Color.zoodBlueFill, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                 .frame(width: 12, height: 7)
                 .rotationEffect(.degrees(editingEnd ? 180 : 0))
                 .frame(width: 26, height: 26)
@@ -510,7 +510,7 @@ struct TimedSharePeekBar: View {
                             Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 4)
                             Circle()
                                 .trim(from: 0, to: share.fractionRemaining(at: context.date))
-                                .stroke(Color.zoodBlue, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                                .stroke(Color.zoodBlueFill, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
                         }
                         .frame(width: 26, height: 26)

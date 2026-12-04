@@ -259,7 +259,7 @@ private struct ScreenshotTourSceneView: View {
                 if let friend = model.friends.first { ContactLinkView(friendID: friend.id) }
             case "friend-photo":
                 if let friend = model.friends.first { FriendPhotoView(friendID: friend.id) }
-            case "settings", "settings-support", "settings-nickname": SettingsView()
+            case "settings", "settings-support", "settings-nickname", "settings-permissions": SettingsView()
             case "notices": CompatNavigationStack { NoticesView() }
             case "avatar-crop":
                 if let data = ScreenshotTour.framingTestPhoto(tall: true), let image = UIImage(data: data) {

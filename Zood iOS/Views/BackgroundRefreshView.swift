@@ -1,29 +1,18 @@
 import SwiftUI
 import UIKit
 
-/// Background App Refresh has no permission prompt; iOS exposes its status and the app's Settings page.
+/// The map's notice when Background App Refresh is off or paused. (Settings › Permissions has its toggle.)
 struct BackgroundRefreshView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
 
-    let showsStatus: Bool
     @State private var status = UIApplication.shared.backgroundRefreshStatus
     @State private var lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
     @State private var showingExplanation = false
 
-    init(showsStatus: Bool = false) {
-        self.showsStatus = showsStatus
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
-            if showsStatus {
-                HStack {
-                    Text("Status")
-                    Spacer()
-                    Text(statusDescription).foregroundStyle(.secondary)
-                }
-            } else if status != .restricted && (lowPowerMode || status == .denied) {
+            if status != .restricted && (lowPowerMode || status == .denied) {
                 Button {
                     showingExplanation = true
                 } label: {
@@ -68,12 +57,6 @@ struct BackgroundRefreshView: View {
         }
     }
 
-    private var statusDescription: LocalizedStringKey {
-        if status == .restricted { return "Restricted" }
-        if lowPowerMode { return "Paused" }
-        return status == .available ? "On" : "Off"
-    }
-
     static func helpText(status: UIBackgroundRefreshStatus, lowPowerMode: Bool) -> String {
         if status == .restricted {
             return String(localized: "iOS has restricted Background App Refresh on this device.")
@@ -91,14 +74,5 @@ struct BackgroundRefreshView: View {
     private func refreshStatus() {
         status = UIApplication.shared.backgroundRefreshStatus
         lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
-    }
-}
-
-struct BackgroundRefreshHelp: View {
-    var body: some View {
-        SettingsHelpLabel(title: "Background App Refresh", detail: BackgroundRefreshView.helpText(
-            status: UIApplication.shared.backgroundRefreshStatus,
-            lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled
-        ))
     }
 }

@@ -315,7 +315,7 @@ struct StoreGalleryView: View {
     static let friendCardHeight: CGFloat = 208
 
     /// Where the request card and the timed-share controls sit inside their screens (points, 375 × 812 canvas).
-    static let requestCard = CGRect(x: 20, y: 145, width: 335, height: 122)
+    static let requestCard = CGRect(x: 20, y: 165, width: 335, height: 124)
     static let timedControls = CGRect(x: 7, y: 142, width: 361, height: 334)
 
     /// Not shipped in the gallery: shows the sheet screens whole with a 50 pt grid, to measure the regions above.

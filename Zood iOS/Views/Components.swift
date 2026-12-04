@@ -194,7 +194,7 @@ struct PanelMenuButton: UIViewRepresentable {
     func makeUIView(context: Context) -> UIButton {
         let button = UIButton(type: .system)
         button.setImage(UIImage(systemName: "ellipsis.circle", withConfiguration: panelIconConfig), for: .normal)
-        button.tintColor = UIColor(Color.zoodBlueDark)
+        button.tintColor = UIColor(Color.zoodBlueFill)
         button.showsMenuAsPrimaryAction = true
         if #available(iOS 16, *) { button.preferredMenuElementOrder = .fixed }
         button.accessibilityLabel = accessibilityLabel

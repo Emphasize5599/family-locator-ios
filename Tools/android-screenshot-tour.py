@@ -13,7 +13,7 @@ from tour_gallery import gallery
 SCENES = (
     "friend", "friend-status", "friend-long-name", "friend-linked", "friend-requesting",
     "friend-unsupported", "friend-keyboard", "temporary-share", "temporary-share-selected",
-    "share-editor", "sharing-overview", "bar", "settings", "avatar-crop", "map-provider",
+    "share-editor", "sharing-overview", "bar", "settings", "settings-bottom", "permissions", "avatar-crop", "map-provider",
     "store-map", "store-map-clear", "store-folder", "store-friend", "store-requests", "store-timed",
 )
 ADB = Path(os.environ.get("ANDROID_HOME", Path.home() / ".local/opt/android-sdk")) / "platform-tools/adb"
