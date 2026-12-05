@@ -56,6 +56,11 @@ struct FriendMapView: UIViewRepresentable {
         map.showsUserLocation = true
         map.showsCompass = false
         map.showsScale = true
+        map.showsBuildings = true
+        map.isPitchEnabled = true
+        let camera = map.camera
+        camera.pitch = context.coordinator.preferredPitch
+        map.setCamera(camera, animated: false)
         map.pointOfInterestFilter = .excludingAll
         map.register(FriendAnnotationView.self, forAnnotationViewWithReuseIdentifier: FriendAnnotationView.reuseID)
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.mapTapped(_:)))
@@ -98,6 +103,13 @@ struct FriendMapView: UIViewRepresentable {
         var onBackgroundTap: () -> Void = {}
         var onHeadingChanged: (Double) -> Void = { _ in }
         private var lastHeading: Double = 0
+        private var userPinRaised = false
+        private var pitchBeforeGesture: CGFloat?
+        private static let pitchPreference = "friendMapPitch"
+        var preferredPitch: CGFloat {
+            (UserDefaults.standard.object(forKey: Self.pitchPreference) as? NSNumber)
+                .map { CGFloat($0.doubleValue) } ?? 45
+        }
         var lastCommand: MapCommand?
         private var followedFriendID: Data?
         private var cameraSelectionID: Data?
@@ -200,6 +212,8 @@ struct FriendMapView: UIViewRepresentable {
                     camera.heading = 0
                     map.setCamera(camera, animated: !UIAccessibility.isReduceMotionEnabled)
                 case .followUser:
+                    userPinRaised = true
+                    raiseUserPin(on: map)
                     followedFriendID = nil
                     lastFriendPoint = nil
                     if let here = map.userLocation.location?.coordinate, CLLocationCoordinate2DIsValid(here) {
@@ -209,12 +223,16 @@ struct FriendMapView: UIViewRepresentable {
                         map.setUserTrackingMode(.follow, animated: true)
                     }
                 case .focus(let lat, let lng):
+                    userPinRaised = false
+                    raiseUserPin(on: map)
                     followedFriendID = selectedFriend?.id
                     let point = MKMapPoint(CLLocationCoordinate2D(latitude: lat, longitude: lng))
                     lastFriendPoint = selectedFriend == nil ? nil : point
                     lastFollowFocusArea = focusArea
                     fly(map, to: point, liftForCard: selectedFriend != nil, trackUser: false)
                 case .recenter(let lat, let lng):
+                    userPinRaised = false
+                    raiseUserPin(on: map)
                     followedFriendID = selectedFriend?.id
                     let point = MKMapPoint(CLLocationCoordinate2D(latitude: lat, longitude: lng))
                     lastFriendPoint = point
@@ -257,12 +275,13 @@ struct FriendMapView: UIViewRepresentable {
         private func fly(_ map: MKMapView, to point: MKMapPoint, liftForCard: Bool, trackUser: Bool) {
             let intendedWidth = flight?.endWidth
             let rect = map.visibleMapRect
-            let width = min(max(rect.size.width, 1), Self.globeWidth)
+            let width = min(max(projectedWidth(of: map) ?? rect.size.width, 1), Self.globeWidth)
             let aspect = Double(map.bounds.height / map.bounds.width)
+            // Match Android zoom 15 at the screen center, using MapLibre's 512-point world tile scale.
             let streetWidth = Self.globeWidth * Double(map.bounds.width) / Self.mapLibreStreetScale
             // Keep a tighter manual zoom, including when a new tap interrupts the zoomed-out part of a flight.
             let endWidth = max(1, min(intendedWidth ?? width, streetWidth))
-            let start = MKMapPoint(x: rect.midX, y: rect.midY)
+            let start = MKMapPoint(map.centerCoordinate)
             let dx = horizontalDelta(from: start.x, to: point.x)
             // MapKit fits the requested view inside the layout margins, so the zoom it settles on is set by whichever
             // side of that smaller frame is the tighter fit.
@@ -272,7 +291,7 @@ struct FriendMapView: UIViewRepresentable {
             let end = MKMapPoint(x: start.x + dx + Double(margins.midX - target.x) * settledScale,
                                  y: point.y + Double(margins.midY - target.y) * settledScale)
             let camera = map.camera
-            if liftForCard, camera.heading == 0, camera.pitch == 0, map.userTrackingMode == .none {
+            if liftForCard, camera.heading == 0, map.userTrackingMode == .none {
                 // Android retains the current zoom when already close. Allow a small screen-space
                 // tolerance so rounding, or another pin at the same place, doesn't restart the flight.
                 let currentCenter = flight?.end ?? start
@@ -288,9 +307,8 @@ struct FriendMapView: UIViewRepresentable {
             stopFlight()
             let distance = hypot(dx, end.y - start.y)
             map.setUserTrackingMode(.none, animated: false)
-            if camera.heading != 0 || camera.pitch != 0 {
+            if camera.heading != 0 {
                 camera.heading = 0
-                camera.pitch = 0
                 map.setCamera(camera, animated: false)
             }
 
@@ -351,14 +369,32 @@ struct FriendMapView: UIViewRepresentable {
             }
         }
 
+        private func projectedWidth(of map: MKMapView) -> Double? {
+            let mid = CGPoint(x: map.bounds.midX, y: map.bounds.midY)
+            let left = map.convert(CGPoint(x: mid.x - 20, y: mid.y), toCoordinateFrom: map)
+            let right = map.convert(CGPoint(x: mid.x + 20, y: mid.y), toCoordinateFrom: map)
+            guard CLLocationCoordinate2DIsValid(left), CLLocationCoordinate2DIsValid(right) else { return nil }
+            let width = abs(horizontalDelta(from: MKMapPoint(left).x, to: MKMapPoint(right).x))
+                * Double(map.bounds.width) / 40
+            return width.isFinite && width > 0 ? width : nil
+        }
+
         private func setViewport(_ map: MKMapView, center: MKMapPoint, width: Double, aspect: Double) {
-            let width = min(width, Self.globeWidth)
-            let height = min(width * aspect, Self.globeWidth)
-            let x = (center.x.truncatingRemainder(dividingBy: Self.globeWidth) + Self.globeWidth)
-                .truncatingRemainder(dividingBy: Self.globeWidth)
-            let y = min(max(center.y, height / 2), Self.globeWidth - height / 2)
-            map.setVisibleMapRect(MKMapRect(x: x - width / 2, y: y - height / 2, width: width, height: height),
-                                  edgePadding: .zero, animated: false)
+            let worldWidth = Self.globeWidth
+            let x = (center.x.truncatingRemainder(dividingBy: worldWidth) + worldWidth)
+                .truncatingRemainder(dividingBy: worldWidth)
+            let coordinate = MKMapPoint(x: x, y: min(max(center.y, 0), worldWidth)).coordinate
+            let metersAcross = width * MKMetersPerMapPointAtLatitude(coordinate.latitude)
+            // MapKit's perspective uses a vertical field of view of approximately 30°.
+            let distance = max(1, metersAcross * aspect / (2 * tan(Double.pi / 12)))
+            let camera = MKMapCamera(lookingAtCenter: coordinate, fromDistance: distance,
+                                     pitch: preferredPitch, heading: 0)
+            map.setCamera(camera, animated: false)
+            if let rendered = projectedWidth(of: map), abs(rendered / width - 1) > 0.03 {
+                // Account for the actual projection and available map area at this pitch.
+                camera.centerCoordinateDistance *= min(2, max(0.5, width / rendered))
+                map.setCamera(camera, animated: false)
+            }
         }
 
         func stopFlight() {
@@ -382,9 +418,28 @@ struct FriendMapView: UIViewRepresentable {
             if mapView.subviews.first?.gestureRecognizers?.contains(where: {
                 $0.state == .began || $0.state == .changed
             }) == true {
+                if pitchBeforeGesture == nil { pitchBeforeGesture = mapView.camera.pitch }
                 followedFriendID = nil
                 stopFlight()
             }
+        }
+
+        func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+            guard let pitchBeforeGesture else { return }
+            self.pitchBeforeGesture = nil
+            if abs(mapView.camera.pitch - pitchBeforeGesture) > 0.5 {
+                UserDefaults.standard.set(Double(mapView.camera.pitch), forKey: Self.pitchPreference)
+            }
+        }
+
+        private func raiseUserPin(on map: MKMapView) {
+            guard let view = map.view(for: map.userLocation) else { return }
+            view.zPriority = userPinRaised ? .max : .defaultUnselected
+            if userPinRaised { view.superview?.bringSubviewToFront(view) }
+        }
+
+        func mapView(_ mapView: MKMapView, didAdd views: [MKAnnotationView]) {
+            if userPinRaised { raiseUserPin(on: mapView) }
         }
 
         private var annotations: [Data: FriendAnnotation] = [:]

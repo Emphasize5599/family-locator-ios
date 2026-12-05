@@ -42,7 +42,6 @@ struct MainView: View {
     @State private var folderName = ""
     @State private var sustainedDisconnect = false
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var connectionNoticePending: Bool {
         scenePhase == .active && !model.isConnected && !ScreenshotTour.isEnabled
@@ -151,6 +150,13 @@ struct MainView: View {
                     #endif
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
 
+                if showsConnectionNotice {
+                    connectionNotice
+                        .padding(Spacing.large)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .allowsHitTesting(false)
+                }
+
                 VStack(spacing: Spacing.medium) {
                     if showsLocationAccessNotice && !hasOpenMapCard {
                         locationAccessNotice
@@ -184,7 +190,7 @@ struct MainView: View {
                             .anchorPreference(key: MapCardBounds.self, value: .bounds) { [$0] }
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    if showsTimedShareButton || (showsConnectionNotice && !hasOpenMapCard) {
+                    if showsTimedShareButton {
                         bottomMapControls
                             .transition(.opacity)
                             #if DEBUG
@@ -234,16 +240,10 @@ struct MainView: View {
                 .animation(.spring(response: 0.35, dampingFraction: 0.85), value: model.timedShare != nil)
             }
             .overlayPreferenceValue(MapCardBounds.self) { bounds in
-                if hasOpenMapCard, !bounds.isEmpty, showsConnectionNotice || showsLocationAccessNotice {
+                if hasOpenMapCard, !bounds.isEmpty, showsLocationAccessNotice {
                     GeometryReader { proxy in
                         let cardTop = bounds.map { proxy[$0].minY }.min() ?? 0
-                        Group {
-                            if showsConnectionNotice {
-                                connectionNotice.allowsHitTesting(false)
-                            } else {
-                                locationAccessNotice
-                            }
-                        }
+                        locationAccessNotice
                         .padding(.horizontal, Spacing.large)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .padding(.bottom, max(0, proxy.size.height - cardTop + Spacing.medium))
@@ -355,19 +355,9 @@ struct MainView: View {
     }
 
     private var bottomMapControls: some View {
-        let sideWidth: CGFloat = 48 + Spacing.small
-        return ZStack(alignment: .bottom) {
-            if showsConnectionNotice && !hasOpenMapCard {
-                connectionNotice
-                    .padding(.horizontal, sideWidth)
-                    .frame(maxWidth: .infinity)
-            }
-            if showsTimedShareButton {
-                circleButton("mappin.and.ellipse", label: "Timed sharing") { activeSheet = .timedShare }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-        }
-        .padding(.horizontal, Spacing.large)
+        circleButton("mappin.and.ellipse", label: "Timed sharing") { activeSheet = .timedShare }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.horizontal, Spacing.large)
     }
 
     private func showRequestsFromNotification() {
@@ -377,21 +367,11 @@ struct MainView: View {
     }
 
     private var connectionNotice: some View {
-        HStack(spacing: Spacing.small) {
-            if !dynamicTypeSize.isAccessibilitySize {
-                Image(systemName: "wifi.exclamationmark").accessibilityHidden(true)
-            }
-            Text("Connecting to server…")
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            if !dynamicTypeSize.isAccessibilitySize {
-                Image(systemName: "wifi.exclamationmark").hidden().accessibilityHidden(true)
-            }
-        }
-        .font(.footnote.weight(.medium))
-        .padding(.horizontal, Spacing.medium)
-        .padding(.vertical, Spacing.small)
-        .floatingSurface(in: RoundedRectangle(cornerRadius: 18))
+        ProgressView()
+            .tint(.mapIconBlue)
+            .frame(width: 48, height: 48)
+            .floatingSurface(in: Circle(), interactive: true)
+            .accessibilityLabel("Connecting to server")
     }
 
     private var controls: some View {
@@ -420,6 +400,8 @@ struct MainView: View {
                 circleButton("gearshape.fill", label: "Settings") { activeSheet = .settings }
             }
             circleButton("location.fill", label: "My location") {
+                closeFriend()
+                closeFolder()
                 mapCommand = MapCommand(kind: .followUser)
             }
         }
