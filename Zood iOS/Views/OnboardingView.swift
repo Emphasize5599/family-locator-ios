@@ -367,19 +367,19 @@ struct PermissionSetupView: View {
                     Toggle(isOn: permission(notifications) { Task { await requestNotifications() } }) {
                         row("Notifications", "Alerts you to friend requests and other updates you enable.", "bell")
                     }
-                    Toggle(isOn: permission(contacts) { Task { await requestContacts() } }) {
-                        row("Contacts", "Lets you link a friend's name and photo from your contacts.", "person.crop.circle")
-                    }
-                    if MotionActivity.isAvailable {
-                        Toggle(isOn: permission(motion) { Task { await requestMotion() } }) {
-                            row("Motion & Fitness", "Shows your friends whether you’re walking, running, or driving while you share.", "figure.walk")
-                        }
-                    }
                     // Background App Refresh has no prompt: both directions are changed in iPhone Settings.
                     Toggle(isOn: Binding(get: { refreshStatus == .available && !lowPowerMode }, set: { _ in settings() })) {
                         row("Background App Refresh", backgroundRefreshDetail, "arrow.clockwise")
                     }
                     .disabled(refreshStatus == .restricted)
+                    if MotionActivity.isAvailable {
+                        Toggle(isOn: permission(motion) { Task { await requestMotion() } }) {
+                            row("Motion & Fitness", "Shows your friends whether you’re walking, running, or driving while you share.", "figure.walk")
+                        }
+                    }
+                    Toggle(isOn: permission(contacts) { Task { await requestContacts() } }) {
+                        row("Contacts", "Lets you link a friend's name and photo from your contacts.", "person.crop.circle")
+                    }
                 } header: {
                     if !inSettings { Text("Choose what to allow") }
                 } footer: {

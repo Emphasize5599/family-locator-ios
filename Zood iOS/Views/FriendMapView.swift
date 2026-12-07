@@ -66,7 +66,6 @@ struct FriendMapView: UIViewRepresentable {
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.mapTapped(_:)))
         tap.delegate = context.coordinator
         map.addGestureRecognizer(tap)
-        map.setUserTrackingMode(.follow, animated: false)
         // Keep the Apple Maps logo and Legal link clear of the friend bar overlay.
         map.layoutMargins = UIEdgeInsets(top: 0, left: 8, bottom: 110, right: 8)
         return map
@@ -105,7 +104,9 @@ struct FriendMapView: UIViewRepresentable {
         private var lastHeading: Double = 0
         private var userPinRaised = false
         private var pitchBeforeGesture: CGFloat?
-        private static let pitchPreference = "friendMapPitch"
+        private static let pitchPreference = "friendMapPitchV2"
+        private var needsInitialViewport = true
+        private var followsUser = true
         var preferredPitch: CGFloat {
             (UserDefaults.standard.object(forKey: Self.pitchPreference) as? NSNumber)
                 .map { CGFloat($0.doubleValue) } ?? 45
@@ -132,7 +133,6 @@ struct FriendMapView: UIViewRepresentable {
             let aspect: Double
             let path: ZoomPath?
             let startedAt: CFTimeInterval
-            let trackUser: Bool
             let liftForCard: Bool
         }
 
@@ -192,6 +192,12 @@ struct FriendMapView: UIViewRepresentable {
                 lastFriendPoint = nil
             }
 
+            if selectedFriend != nil {
+                followsUser = false
+                needsInitialViewport = false
+            } else if needsInitialViewport, let location = map.userLocation.location {
+                updateUserCamera(on: map, location: location, animated: false)
+            }
             let loc = selectedFriend?.location
             if let command, command != lastCommand {
                 if selectedFriend != nil, focusArea.cardTop == nil {
@@ -206,9 +212,6 @@ struct FriendMapView: UIViewRepresentable {
                     let camera = map.camera
                     guard camera.heading != 0 else { return }
                     stopFlight()
-                    if map.userTrackingMode == .followWithHeading {
-                        map.setUserTrackingMode(.follow, animated: false)
-                    }
                     camera.heading = 0
                     map.setCamera(camera, animated: !UIAccessibility.isReduceMotionEnabled)
                 case .followUser:
@@ -216,20 +219,21 @@ struct FriendMapView: UIViewRepresentable {
                     raiseUserPin(on: map)
                     followedFriendID = nil
                     lastFriendPoint = nil
-                    if let here = map.userLocation.location?.coordinate, CLLocationCoordinate2DIsValid(here) {
-                        fly(map, to: MKMapPoint(here), liftForCard: false, trackUser: true)
-                    } else {
-                        stopFlight()
-                        map.setUserTrackingMode(.follow, animated: true)
+                    stopFlight()
+                    followsUser = true
+                    if let location = map.userLocation.location {
+                        updateUserCamera(on: map, location: location, animated: true)
                     }
                 case .focus(let lat, let lng):
+                    followsUser = false
+                    needsInitialViewport = false
                     userPinRaised = false
                     raiseUserPin(on: map)
                     followedFriendID = selectedFriend?.id
                     let point = MKMapPoint(CLLocationCoordinate2D(latitude: lat, longitude: lng))
                     lastFriendPoint = selectedFriend == nil ? nil : point
                     lastFollowFocusArea = focusArea
-                    fly(map, to: point, liftForCard: selectedFriend != nil, trackUser: false)
+                    fly(map, to: point, liftForCard: selectedFriend != nil)
                 case .recenter(let lat, let lng):
                     userPinRaised = false
                     raiseUserPin(on: map)
@@ -253,12 +257,11 @@ struct FriendMapView: UIViewRepresentable {
             } else {
                 lastFriendPoint = point
                 lastFollowFocusArea = focusArea
-                fly(map, to: point, liftForCard: true, trackUser: false)
+                fly(map, to: point, liftForCard: true)
             }
         }
 
         private func recenter(_ map: MKMapView, at point: MKMapPoint, animated: Bool = true, weight: Double = 1) {
-            map.setUserTrackingMode(.none, animated: false)
             let desired = focusPoint(map)
             let displayed = map.convert(point.coordinate, toPointTo: map)
             guard hypot(displayed.x - desired.x, displayed.y - desired.y) > 2 else { return }
@@ -272,13 +275,13 @@ struct FriendMapView: UIViewRepresentable {
             map.setCenter(MKMapPoint(x: x, y: y).coordinate, animated: animated && !UIAccessibility.isReduceMotionEnabled)
         }
 
-        private func fly(_ map: MKMapView, to point: MKMapPoint, liftForCard: Bool, trackUser: Bool) {
+        private func fly(_ map: MKMapView, to point: MKMapPoint, liftForCard: Bool) {
             let intendedWidth = flight?.endWidth
             let rect = map.visibleMapRect
             let width = min(max(projectedWidth(of: map) ?? rect.size.width, 1), Self.globeWidth)
             let aspect = Double(map.bounds.height / map.bounds.width)
             // Match Android zoom 15 at the screen center, using MapLibre's 512-point world tile scale.
-            let streetWidth = Self.globeWidth * Double(map.bounds.width) / Self.mapLibreStreetScale
+            let streetWidth = streetLevelWidth(on: map)
             // Keep a tighter manual zoom, including when a new tap interrupts the zoomed-out part of a flight.
             let endWidth = max(1, min(intendedWidth ?? width, streetWidth))
             let start = MKMapPoint(map.centerCoordinate)
@@ -291,14 +294,14 @@ struct FriendMapView: UIViewRepresentable {
             let end = MKMapPoint(x: start.x + dx + Double(margins.midX - target.x) * settledScale,
                                  y: point.y + Double(margins.midY - target.y) * settledScale)
             let camera = map.camera
-            if liftForCard, camera.heading == 0, map.userTrackingMode == .none {
+            if liftForCard, camera.heading == 0 {
                 // Android retains the current zoom when already close. Allow a small screen-space
                 // tolerance so rounding, or another pin at the same place, doesn't restart the flight.
                 let currentCenter = flight?.end ?? start
                 let currentWidth = intendedWidth ?? width
                 let settledWidth = (settledFriendScale ?? 0) * Double(map.bounds.width)
                 let separation = hypot(horizontalDelta(from: currentCenter.x, to: end.x), end.y - currentCenter.y)
-                if flight?.trackUser != true, currentWidth <= max(endWidth, settledWidth) * 1.02,
+                if currentWidth <= max(endWidth, settledWidth) * 1.02,
                    separation <= endWidth * 16 / Double(map.bounds.width) {
                     if flight == nil { recenter(map, at: point) }
                     return
@@ -306,7 +309,6 @@ struct FriendMapView: UIViewRepresentable {
             }
             stopFlight()
             let distance = hypot(dx, end.y - start.y)
-            map.setUserTrackingMode(.none, animated: false)
             if camera.heading != 0 {
                 camera.heading = 0
                 map.setCamera(camera, animated: false)
@@ -318,13 +320,12 @@ struct FriendMapView: UIViewRepresentable {
                     settledFriendScale = map.visibleMapRect.size.width / Double(map.bounds.width)
                     recenter(map, at: point, animated: false)
                 }
-                if trackUser { map.setUserTrackingMode(.follow, animated: false) }
                 return
             }
 
             let path = ZoomPath(startWidth: width, endWidth: endWidth, distance: distance)
             flight = Flight(start: start, end: end, startWidth: width, endWidth: endWidth, aspect: aspect,
-                            path: path, startedAt: CACurrentMediaTime(), trackUser: trackUser, liftForCard: liftForCard)
+                            path: path, startedAt: CACurrentMediaTime(), liftForCard: liftForCard)
             flyingMap = map
             let link = CADisplayLink(target: self, selector: #selector(animateFlight))
             displayLink = link
@@ -365,8 +366,29 @@ struct FriendMapView: UIViewRepresentable {
                     lastFollowFocusArea = focusArea
                 }
                 stopFlight()
-                if flight.trackUser { map.setUserTrackingMode(.follow, animated: false) }
             }
+        }
+
+        func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
+            guard let location = userLocation.location else { return }
+            updateUserCamera(on: mapView, location: location, animated: false)
+        }
+
+        private func updateUserCamera(on map: MKMapView, location: CLLocation, animated: Bool) {
+            guard followsUser, map.bounds.width > 1, map.bounds.height > 1,
+                  CLLocationCoordinate2DIsValid(location.coordinate) else { return }
+            if needsInitialViewport {
+                needsInitialViewport = false
+                setViewport(map, center: MKMapPoint(location.coordinate), width: streetLevelWidth(on: map),
+                            aspect: Double(map.bounds.height / map.bounds.width))
+            } else {
+                // Center-only changes keep the current distance, pitch, and heading.
+                map.setCenter(location.coordinate, animated: animated && !UIAccessibility.isReduceMotionEnabled)
+            }
+        }
+
+        private func streetLevelWidth(on map: MKMapView) -> Double {
+            Self.globeWidth * Double(map.bounds.width) / Self.mapLibreStreetScale
         }
 
         private func projectedWidth(of map: MKMapView) -> Double? {
@@ -420,6 +442,8 @@ struct FriendMapView: UIViewRepresentable {
             }) == true {
                 if pitchBeforeGesture == nil { pitchBeforeGesture = mapView.camera.pitch }
                 followedFriendID = nil
+                followsUser = false
+                needsInitialViewport = false
                 stopFlight()
             }
         }

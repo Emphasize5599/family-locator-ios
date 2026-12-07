@@ -849,7 +849,7 @@ struct MainView: View {
 
     private func folderMember(_ friend: Friend, in folder: FriendFolder) -> some View {
         Button {
-            toggleFriend(friend)
+            select(friend)
         } label: {
             VStack(spacing: Spacing.tight) {
                 AvatarView(username: friend.avatarName, imageData: friend.displayAvatar, size: 52)
