@@ -73,27 +73,60 @@ private let log = Logger(subsystem: "com.bensanzone.amidst", category: "push")
 
     // MARK: Registration
 
-    /// Registers this iPhone with the relay. Cheap to call often: it skips the network when nothing changed
-    /// since the last successful registration.
+    private static let registeredDateKey = "pushRegistrationDate"
+    /// The relay stores whatever the latest PUT says, so registration requests run one at a time, in order.
+    private var registrationQueue: Task<Void, Never>?
+
+    /// Runs `work` after every registration request queued before it has finished.
+    private func enqueueRegistration(_ work: @escaping @MainActor () async -> Void) async {
+        let previous = registrationQueue
+        let task = Task { @MainActor in
+            await previous?.value
+            await work()
+        }
+        registrationQueue = task
+        await task.value
+    }
+
+    /// Registers this iPhone with the relay. Cheap to call often: it skips the network when nothing changed since
+    /// the last successful registration (re-sent once a day anyway, so a stale row on the relay heals itself).
+    /// Requests are serialized and the body is built only when its turn comes: two overlapping syncs (the APNs
+    /// token and the location push token arrive together at launch) used to race, and the relay could keep the
+    /// older body without the location token while the app recorded the newer one as registered.
     func sync(_ credentials: Credentials) async {
+        await enqueueRegistration { [weak self] in await self?.performSync(credentials) }
+    }
+
+    private func performSync(_ credentials: Credentials) async {
         guard let token = apnsToken else { return }
         var body: [String: String] = ["service": "apns", "token": token.hexString, "environment": Self.environment]
         if let locationToken { body["locationToken"] = locationToken.hexString }
         let signature = "\(credentials.userID.hexString) \(Self.deviceID) \(body.sorted { $0.key < $1.key })"
-        guard UserDefaults.standard.string(forKey: Self.registeredKey) != signature else { return }
+        let defaults = UserDefaults.standard
+        if defaults.string(forKey: Self.registeredKey) == signature,
+           let date = defaults.object(forKey: Self.registeredDateKey) as? Date, date.timeIntervalSinceNow > -86400 {
+            return
+        }
         let path = "/v1/users/\(credentials.userID.hexString)/devices/\(Self.deviceID)"
-        if (try? await send("PUT", path, body: body, credentials: credentials)) == 204 {
-            UserDefaults.standard.set(signature, forKey: Self.registeredKey)
+        let status = try? await send("PUT", path, body: body, credentials: credentials)
+        if status == 204 {
+            defaults.set(signature, forKey: Self.registeredKey)
+            defaults.set(Date(), forKey: Self.registeredDateKey)
+        } else {
+            log.error("relay registration failed: \(status ?? -1, privacy: .public)")
         }
     }
 
     /// Removes this iPhone from the relay (log out or account deletion).
     func unregister(_ credentials: Credentials) async {
-        guard UserDefaults.standard.string(forKey: Self.registeredKey) != nil else { return }
-        let path = "/v1/users/\(credentials.userID.hexString)/devices/\(Self.deviceID)"
-        if let status = try? await send("DELETE", path, body: nil as [String: String]?, credentials: credentials),
-           status == 204 || status == 404 {
-            UserDefaults.standard.removeObject(forKey: Self.registeredKey)
+        await enqueueRegistration { [weak self] in
+            guard let self, UserDefaults.standard.string(forKey: Self.registeredKey) != nil else { return }
+            let path = "/v1/users/\(credentials.userID.hexString)/devices/\(Self.deviceID)"
+            if let status = try? await self.send("DELETE", path, body: nil as [String: String]?, credentials: credentials),
+               status == 204 || status == 404 {
+                UserDefaults.standard.removeObject(forKey: Self.registeredKey)
+                UserDefaults.standard.removeObject(forKey: Self.registeredDateKey)
+            }
         }
     }
 
