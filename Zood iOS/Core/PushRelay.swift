@@ -1,6 +1,9 @@
 import CoreLocation
 import CryptoKit
 import Foundation
+import os
+
+private let log = Logger(subsystem: "com.bensanzone.amidst", category: "push")
 
 /// Client for the Amidst push relay (Docs/PUSH_RELAY.md). The relay only rings the doorbell: Zood still stores and
 /// delivers every message. Each request is proven with this account's Zood key (a `crypto_box` to the relay's
@@ -28,10 +31,11 @@ import Foundation
         monitoringLocationPushes = true
         let attempt = UUID()
         locationMonitoringAttempt = attempt
-        locationManager.startMonitoringLocationPushes { [weak self] token, _ in
+        locationManager.startMonitoringLocationPushes { [weak self] token, error in
             DispatchQueue.main.async {
                 guard let self, self.locationMonitoringAttempt == attempt else { return }
                 guard let token else {
+                    log.error("location push token unavailable: \(String(describing: error), privacy: .public)")
                     self.monitoringLocationPushes = false
                     return
                 }

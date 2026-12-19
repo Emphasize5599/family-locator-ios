@@ -68,6 +68,7 @@ final class RefreshDelegate: NSObject, UIApplicationDelegate, UNUserNotification
     func application(_ application: UIApplication,
                      didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
         guard userInfo["amidst"] != nil else { return .noData }
+        await model.answerLiveRequestPush(userInfo)
         return await model.backgroundCatchUp() ? .newData : .failed
     }
 

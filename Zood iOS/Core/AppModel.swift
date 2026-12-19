@@ -193,6 +193,9 @@ final class AppModel: ObservableObject {
         // Views read permission state through the model, so forward LocationService changes.
         location.onStateChange = { [weak self] in
             self?.objectWillChange.send()
+            // Always access granted (or lost) while Amidst is open: start or stop location pushes now, not at the
+            // next launch, so the relay learns the token and friends can wake this iPhone while it's closed.
+            self?.updatePushRegistration()
             Task { await self?.restoreLinkedContactPhotos() }
             Task {
                 await self?.publishLocationPermission()
@@ -1143,9 +1146,36 @@ final class AppModel: ObservableObject {
                                      locationEnabled: comm.locationEnabled ?? friend.device?.locationEnabled)
     }
 
+    /// A Live Request wake from the relay reached the app itself (a background push, sent when this iPhone has no
+    /// location push token). Answer straight from the push, like Android: Zood drops the transient request message
+    /// if this phone wasn't connected when it was sent, so the inbox often has nothing to answer.
+    func answerLiveRequestPush(_ userInfo: [AnyHashable: Any]) async {
+        guard !ScreenshotTour.isEnabled, credentials != nil,
+              let amidst = userInfo["amidst"] as? [String: Any], amidst["kind"] as? String == "live-request",
+              let sender = (amidst["senderId"] as? String).flatMap({ Data(base64Encoded: $0) }),
+              safety.blocked[sender] == nil, let friend = local.friends[sender] else { return }
+        await answerLocationRequest(from: friend.user)
+    }
+
+    /// When each friend's Live Request was last taken up, so the same Refresh arriving by push and by inbox is
+    /// answered once (a second answer would read "too soon" on their card).
+    private var recentLiveRequests: [Data: Date] = [:]
+
     /// Answers a friend's "request location update". Same contract as george's handleLocationUpdateRequest.
     private func answerLocationRequest(from user: ZoodUser) async {
-        guard let token = credentials?.accessToken, canAnswerLocationRequest(from: user.userID) else { return }
+        guard let token = credentials?.accessToken, local.friends[user.userID]?.weShare == true else { return }
+        if let last = recentLiveRequests[user.userID], Date().timeIntervalSince(last) < 30 { return }
+        recentLiveRequests[user.userID] = Date()
+        guard canAnswerLocationRequest(from: user.userID) else {
+            // We can't answer while closed (no Always access, or Live Requests off): say so at once, so their card
+            // shows why instead of waiting for an answer that won't come.
+            var status = UserComm(type: .deviceStatus)
+            status.platform = .ios
+            status.liveRequests = false
+            status.locationEnabled = location.hasAnyPermission
+            try? await send(status, to: user, urgent: true, transient: true)
+            return
+        }
         if !isForeground, let last = lastLocationUpload, Date().timeIntervalSince(last) < 120 {
             try? await sendRequestResponse(.tooSoon, to: user)
             return
