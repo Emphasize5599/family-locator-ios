@@ -65,7 +65,7 @@ Price is free. There are no in-app purchases. Sell it in every territory unless 
 
 Privacy Policy URL: https://github.com/Emphasize5599/family-locator-ios/blob/main/Docs/PRIVACY.md?view=policy
 
-Data is collected, linked to the user, and used for app functionality. It is not used for tracking. There is no advertising SDK and no analytics SDK. Use the public privacy policy and the disclosures below to complete the form. If a question asks for the service endpoint, enter `api.zood.xyz`.
+Data is collected, linked to the user, and used for app functionality. It is not used for tracking. There is no advertising SDK and no analytics SDK. Use the public privacy policy and the disclosures below to complete the form. If a question asks for the service endpoint, enter `api.zood.xyz` (and the push relay, `amidst.sanzone.net`).
 
 | Data | Collected | Notes |
 | --- | --- | --- |
@@ -75,6 +75,7 @@ Data is collected, linked to the user, and used for app functionality. It is not
 | Fitness | Yes | Walking, running, cycling, or driving, sent inside the encrypted location package. |
 | Contacts | Yes | A chosen contact's name, identifier, and small photo thumbnail are stored in the encrypted backup. Amidst accesses only the selected or already-linked contacts on iOS. |
 | Photos | Yes | Optional profile photo, encrypted for friends. The encrypted account backup can contain small copies of shared avatars, linked contact thumbnails, and private friend photos the user chose. |
+| Device ID | Yes | The push relay (`amidst.sanzone.net`) stores an app-generated device ID and push tokens, linked to the Zood user ID, so friends' phones can wake this one. App functionality only. |
 | Other data | Yes | Battery, platform, accuracy, speed, and direction, inside the encrypted package. Connection metadata such as IP address is described in the privacy policy. |
 
 Not collected: payment info, health records beyond the motion category above, browsing history, search history, advertising data, or the full contacts database.
